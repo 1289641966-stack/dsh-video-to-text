@@ -26,6 +26,7 @@ import {
 import { parseGlossary, cleanTranscriptSegments, GLOSSARY_LIMITS } from './lib/cleaning.js'
 import { normalizeSpeakerTurns, assignSpeakersToCues, buildDialogueParagraphs } from './lib/diarization.js'
 import { buildProofreadPrompt, parseProofreadResponse } from './lib/ai_proofread.js'
+import { trackNativeUninstall, removeOwnedPath } from './lib/uninstall.js'
 
 export const inject = ['webServer']
 
@@ -547,6 +548,7 @@ function jobDirectory(settings, jobId) {
 
 export function apply(ctx, config = {}) {
   const settings = resolveSettings(config)
+  const cleanupOnUninstall = trackNativeUninstall(ctx, '@local/dsh-video-to-text')
   const jobs = new Map()
   const uploadSessions = new Map()
   const saveTimers = new Map()
@@ -2489,20 +2491,32 @@ export function apply(ctx, config = {}) {
   // ready before the first request. A failed scan must not keep the plugin off.
   ensureLoaded().catch(error => logWarning('Could not load stored jobs:', error?.message || error))
 
-  ctx.effect(() => () => {
+  ctx.effect(() => async () => {
     disposed = true
+    const uninstalling = cleanupOnUninstall()
     for (const timer of saveTimers.values()) clearTimeout(timer)
     saveTimers.clear()
     try { pythonRuntimeInstallController?.abort() } catch { /* already aborted */ }
-    if (activeRun) {
-      activeRun.controller.abort()
+    const runToStop = activeRun
+    if (runToStop) {
+      runToStop.controller.abort()
     }
-    return (async () => {
-      for (const session of [...uploadSessions.values()]) {
-        try { await cleanupUploadSession(session) } catch { /* best effort on unload */ }
-      }
-      if (activeRun?.done) await Promise.race([activeRun.done.catch(() => {}), new Promise(resolve => setTimeout(resolve, 4000))])
-      if (pythonRuntimeSetupPromise) await Promise.race([pythonRuntimeSetupPromise.catch(() => {}), new Promise(resolve => setTimeout(resolve, 2000))])
-    })()
-  }, 'video-to-text: cancel work on unload')
+    for (const session of [...uploadSessions.values()]) {
+      try { await cleanupUploadSession(session) } catch { /* best effort on unload */ }
+    }
+    const runtimeSetup = pythonRuntimeSetupPromise
+    if (uninstalling) {
+      // Native uninstall must not race a worker or pip process that is still
+      // writing inside the state directory. Abort, join, flush, then delete.
+      if (runToStop?.done) await runToStop.done.catch(() => {})
+      if (runtimeSetup) await runtimeSetup.catch(() => {})
+      if (loadPromise) await loadPromise.catch(() => {})
+      await Promise.allSettled([...saveChains.values()])
+      await removeOwnedPath(settings.stateDir)
+      return
+    }
+    // Disable, reload and update keep history and model caches, but still stop work.
+    if (runToStop?.done) await Promise.race([runToStop.done.catch(() => {}), new Promise(resolve => setTimeout(resolve, 4000))])
+    if (runtimeSetup) await Promise.race([runtimeSetup.catch(() => {}), new Promise(resolve => setTimeout(resolve, 2000))])
+  }, 'video-to-text: cancel work on unload and remove plugin data on native uninstall')
 }

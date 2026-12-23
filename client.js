@@ -9,6 +9,13 @@ window.__ModuleLoader__.load({
     const NS = 'videoToText.ui'
     const PANEL_ID = 'video-to-text'
     const PREFS_KEY = 'dsh.videoToText.prefs.v1'
+    // Preferences stay in memory. Move an old localStorage value into memory
+    // and erase the legacy key immediately, so uninstall leaves nothing behind.
+    let transientPrefsJson = null
+    try {
+      transientPrefsJson = window.localStorage.getItem(PREFS_KEY)
+      window.localStorage.removeItem(PREFS_KEY)
+    } catch { /* storage unavailable: defaults apply */ }
     const OCR_INTERVAL_MIN = 0.01
     const OCR_INTERVAL_MAX = 86400
     const LANGUAGE_OPTIONS = ['auto', 'zh', 'en', 'yue', 'ja', 'ko']
@@ -1552,7 +1559,7 @@ window.__ModuleLoader__.load({
 
     function readStoredPrefs() {
       try {
-        const raw = window.localStorage.getItem(PREFS_KEY)
+        const raw = transientPrefsJson
         if (!raw) return null
         const value = JSON.parse(raw)
         if (!value || typeof value !== 'object') return null
@@ -2418,7 +2425,7 @@ window.__ModuleLoader__.load({
 
         useEffect(() => {
           if (init || !server) return
-          try { window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)) } catch { /* preferences are optional */ }
+          transientPrefsJson = JSON.stringify(prefs)
         }, [prefs, init, server])
 
         const live = Boolean(upload) || Boolean(server?.activeJobId) || currentJob?.status === 'processing'
