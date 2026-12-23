@@ -1,0 +1,8 @@
+# Video to text bundle. Empty config uses all defaults; optional keys are
+# documented in README.md (stateDir, pythonPath, ocrIntervalSeconds,
+# maxUploadBytes, maxOcrFrames, historyLimit, threads, segmentSeconds,
+# urlProxy).
+- insert:
+    - id: video-to-text
+      name: '@local/dsh-video-to-text'
+      config: {}

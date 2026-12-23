@@ -1,0 +1,14 @@
+# Installed Python runtime. Rebuild with scripts/setup-runtime.ps1.
+/pydeps/
+
+# Local tooling / caches
+/node_modules/
+__pycache__/
+*.py[cod]
+*.log
+.DS_Store
+Thumbs.db
+
+# Model files and transcription state live under DSH_HOME, not in the plugin.
+/models/
+/jobs/

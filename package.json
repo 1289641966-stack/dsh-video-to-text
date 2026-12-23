@@ -1,0 +1,71 @@
+{
+  "name": "@local/dsh-video-to-text",
+  "version": "1.4.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Left-sidebar video-to-text workspace: Douyin, Bilibili and YouTube subtitles with local ASR fallback, optional local speaker diarization, optional DSH-model proofreading of terms and speaker labels, cleaning and glossary correction, timed segments, sampled-frame OCR, and Markdown/TXT/SRT/JSON exports.",
+  "homepage": "https://github.com/1289641966-stack/dsh-video-to-text#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/1289641966-stack/dsh-video-to-text.git"
+  },
+  "bugs": {
+    "url": "https://github.com/1289641966-stack/dsh-video-to-text/issues"
+  },
+  "author": "1289641966-stack",
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "video-to-text",
+    "transcription",
+    "speech-to-text",
+    "ocr"
+  ],
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib/*.js",
+    "workers/*.mjs",
+    "python/*.py",
+    "scripts/*",
+    "requirements-ocr.txt",
+    "requirements-url.txt",
+    "THIRD_PARTY_NOTICES.md",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "licenses",
+    "README.md",
+    "tests"
+  ],
+  "scripts": {
+    "test": "node --test --test-isolation=none tests/transcript.test.mjs tests/cleaning.test.mjs tests/diarization.test.mjs tests/ai-proofread.test.mjs tests/contract.test.mjs"
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    }
+  }
+}
