@@ -90,6 +90,13 @@ window.__ModuleLoader__.load({
         uploadDrop: '也可以把文件拖到这里',
         uploadFormats: '支持 MP4、MOV、MKV、WebM、AVI、MP3、WAV 等常见格式 · 最大 {size}',
         uploadFirstRun: '首次转写会自动下载约 240 MB 的本地语音模型，仅需一次。',
+        pythonRuntimeInstalling: '首次运行：正在自动安装 Python 运行时依赖…',
+        pythonRuntimeInstallingHint: '只需一次。正在准备 OCR 和链接解析所需的 Python 包，完成后会自动消失。',
+        pythonRuntimeStageOcr: '正在安装 OCR 组件',
+        pythonRuntimeStageUrl: '正在安装链接解析组件',
+        pythonRuntimeFailed: 'Python 运行时自动安装失败',
+        pythonRuntimeRetry: '重试安装',
+        pythonRuntimeRetryHint: '请确认网络可用，且本机已有 Python 3.10+ 和 pip，然后重试。',
         uploadModelReady: '语音模型已就绪，可直接开始转写。',
         uploadDropActive: '松开即可开始转写',
         uploadBusy: '当前有任务正在处理。完成或取消后，就可以开始新的转写。',
@@ -300,6 +307,8 @@ window.__ModuleLoader__.load({
         'error.NO_MEDIA_STREAM': '这个文件里没有可用的视频或音频。',
         'error.NO_TRANSCRIBABLE_CONTENT': '没有检测到可转写的语音，而且画面文字识别未启用。',
         'error.PYTHON_MISSING': '找不到 Python 运行环境。请安装 Python 3.10 或更新版本，并确认 python 命令在 PATH 中。',
+        'error.PYTHON_RUNTIME_INSTALL_FAILED': 'Python 运行时依赖自动安装没有成功。请检查网络和 Python / pip 后，点击页面上的「重试安装」。',
+        'error.PYTHON_RUNTIME_INSTALLING': '首次运行所需的 Python 运行时依赖还在自动安装，请稍候再开始转写。',
         'error.MODEL_DOWNLOAD_FAILED': '语音模型下载失败，请检查网络后重试。',
         'error.MODEL_VERIFY_FAILED': '语音模型校验失败，请重试下载。',
         'error.ASR_RUNTIME_MISSING': '无法加载 DSH 内置的本地语音识别运行时。',
@@ -382,6 +391,13 @@ window.__ModuleLoader__.load({
         uploadDrop: 'or drop a file here',
         uploadFormats: 'MP4, MOV, MKV, WebM, AVI, MP3, WAV and more · up to {size}',
         uploadFirstRun: 'The first transcription downloads a ~240 MB local speech model once.',
+        pythonRuntimeInstalling: 'First run: installing the Python runtime dependencies…',
+        pythonRuntimeInstallingHint: 'One-time setup. Preparing the Python packages needed for OCR and link processing; this notice disappears when it is done.',
+        pythonRuntimeStageOcr: 'Installing OCR components',
+        pythonRuntimeStageUrl: 'Installing link-processing components',
+        pythonRuntimeFailed: 'Automatic Python runtime setup failed',
+        pythonRuntimeRetry: 'Retry installation',
+        pythonRuntimeRetryHint: 'Check your network and make sure Python 3.10+ with pip is available, then retry.',
         uploadModelReady: 'Speech model ready. Choose a file to start.',
         uploadDropActive: 'Release to start transcription',
         uploadBusy: 'A transcription is already running. Finish or cancel it before starting another.',
@@ -592,6 +608,8 @@ window.__ModuleLoader__.load({
         'error.NO_MEDIA_STREAM': 'This file has no usable video or audio stream.',
         'error.NO_TRANSCRIBABLE_CONTENT': 'No transcribable speech was found, and on-screen text recognition is off.',
         'error.PYTHON_MISSING': 'Python was not found. Install Python 3.10 or newer and make sure python is on PATH.',
+        'error.PYTHON_RUNTIME_INSTALL_FAILED': 'Automatic Python runtime setup did not finish. Check your network and Python / pip, then click “Retry installation” on this page.',
+        'error.PYTHON_RUNTIME_INSTALLING': 'The Python runtime is still being installed for the first run. Wait a moment before starting a transcription.',
         'error.MODEL_DOWNLOAD_FAILED': 'The speech model could not be downloaded. Check your connection and retry.',
         'error.MODEL_VERIFY_FAILED': 'The speech model failed its integrity check. Try downloading it again.',
         'error.ASR_RUNTIME_MISSING': 'The local speech recognizer bundled with DSH could not be loaded.',
@@ -2353,6 +2371,15 @@ window.__ModuleLoader__.load({
           }
         }, [applyServer])
 
+        const retryPythonRuntime = useCallback(async () => {
+          try {
+            await requestJson(`${API}/runtime/install`, { method: 'POST' })
+            await refreshServer(true)
+          } catch (error) {
+            if (aliveRef.current) setBannerError(error)
+          }
+        }, [refreshServer])
+
         useEffect(() => {
           aliveRef.current = true
           let cancelled = false
@@ -2396,6 +2423,7 @@ window.__ModuleLoader__.load({
 
         const live = Boolean(upload) || Boolean(server?.activeJobId) || currentJob?.status === 'processing'
           || currentJob?.aiCorrection?.status === 'processing'
+          || server?.runtime?.pythonRuntime?.status === 'installing'
         useEffect(() => {
           if (!live) return undefined
           let stopped = false
@@ -2879,6 +2907,7 @@ window.__ModuleLoader__.load({
         const jobs = server && Array.isArray(server.jobs) ? server.jobs : []
         const hasHistory = jobs.length > 0
         const historyBusy = Boolean(server?.activeJobId || upload || linkSubmitting)
+        const pythonRuntime = server?.runtime?.pythonRuntime || null
         return h('section', { className: 'vt-root', 'aria-labelledby': 'vt-page-title' },
           h('style', null, CSS),
           h('div', { className: 'vt-sr', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' }, announcement),
@@ -2898,6 +2927,21 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'vt-banner-icon' }, h(AlertIcon, { size: 15 })),
                 h('span', { className: 'vt-banner-copy' }, localizedError(bannerError, t)),
                 h('button', { type: 'button', className: 'vt-banner-close', 'aria-label': t('dismiss'), onClick: () => setBannerError(null) }, h(XIcon, { size: 14 }))) : null,
+              pythonRuntime && pythonRuntime.status === 'installing' ? h('div', { className: 'vt-banner is-info vt-runtime-banner', role: 'status', style: { marginBottom: 14 } },
+                h('span', { className: 'vt-banner-icon' }, h(Spinner, { size: 15 })),
+                h('div', { className: 'vt-banner-copy' },
+                  h('strong', { style: { display: 'block', fontWeight: 600 } }, t('pythonRuntimeInstalling')),
+                  h('p', { className: 'vt-glossary-help', style: { marginTop: 2 } },
+                    `${pythonRuntime.stage === 'url' ? t('pythonRuntimeStageUrl') : t('pythonRuntimeStageOcr')} · ${t('pythonRuntimeInstallingHint')}`))) : null,
+              pythonRuntime && pythonRuntime.status === 'failed' ? h('div', { className: 'vt-banner vt-runtime-banner', role: 'alert', style: { marginBottom: 14 } },
+                h('span', { className: 'vt-banner-icon' }, h(AlertIcon, { size: 15 })),
+                h('div', { className: 'vt-banner-copy' },
+                  h('strong', { style: { display: 'block', fontWeight: 600 } }, t('pythonRuntimeFailed')),
+                  h('p', { className: 'vt-glossary-help', style: { marginTop: 2 } }, localizedError(pythonRuntime.error, t)),
+                  pythonRuntime.error?.message ? h('p', { className: 'vt-glossary-help', style: { marginTop: 2, overflowWrap: 'anywhere' } }, pythonRuntime.error.message) : null,
+                  h('p', { className: 'vt-glossary-help', style: { marginTop: 2 } }, t('pythonRuntimeRetryHint'))),
+                h('button', { type: 'button', className: 'vt-btn is-sm vt-banner-action', onClick: retryPythonRuntime },
+                  h(RefreshIcon, { size: 13 }), t('pythonRuntimeRetry'))) : null,
               h('div', { className: `vt-layout ${hasHistory ? '' : 'no-history'}`.trim() },
                 h('div', { className: 'vt-main', ref: mainRef, tabIndex: -1, 'aria-label': t('pageTitle') }, mainContent),
                 hasHistory ? h(HistoryPanel, {

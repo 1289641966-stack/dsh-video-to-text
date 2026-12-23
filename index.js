@@ -32,6 +32,12 @@ export const inject = ['webServer']
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url))
 const PYTHON_WORKER = path.join(PLUGIN_DIR, 'python', 'media_worker.py')
 const URL_WORKER = path.join(PLUGIN_DIR, 'python', 'url_worker.py')
+const PYDEPS_DIR = path.join(PLUGIN_DIR, 'pydeps')
+const PYTHON_RUNTIME_PACKAGE_DIRS = ['av', 'numpy', 'PIL', 'cv2', 'onnxruntime', 'rapidocr_onnxruntime', 'yt_dlp', 'opencc']
+const PYTHON_RUNTIME_REQUIREMENTS = [
+  { file: 'requirements-ocr.txt', stage: 'ocr' },
+  { file: 'requirements-url.txt', stage: 'url' },
+]
 const ASR_WORKER = path.join(PLUGIN_DIR, 'workers', 'asr_worker.mjs')
 const DIARIZE_WORKER = path.join(PLUGIN_DIR, 'workers', 'diarize_worker.mjs')
 const API_PREFIX = '/api/video-to-text'
@@ -553,6 +559,12 @@ export function apply(ctx, config = {}) {
   let sherpaModuleCache
   let aiModelCatalogCache = null
   let aiModelCatalogExpiresAt = 0
+  let pythonRuntimeState = pythonRuntimePackagesPresent()
+    ? { status: 'ready', stage: null, detail: '', error: null, startedAt: null, readyAt: nowIso(), failedAt: null }
+    : { status: 'missing', stage: null, detail: '', error: null, startedAt: null, readyAt: null, failedAt: null }
+  let pythonRuntimeSetupPromise = null
+  let pythonRuntimeAutoAttempted = false
+  let pythonRuntimeInstallController = null
 
   function jobJsonPath(jobId) {
     return path.join(jobDirectory(settings, jobId), 'job.json')
@@ -797,8 +809,153 @@ export function apply(ctx, config = {}) {
     }
   }
 
+  function pythonRuntimePackagesPresent() {
+    return PYTHON_RUNTIME_PACKAGE_DIRS.every(name => existsSync(path.join(PYDEPS_DIR, name)))
+  }
+
+  function pythonRuntimeSnapshot() {
+    return {
+      status: pythonRuntimeState.status,
+      stage: pythonRuntimeState.stage || null,
+      detail: pythonRuntimeState.detail || '',
+      error: pythonRuntimeState.error || null,
+      startedAt: pythonRuntimeState.startedAt || null,
+      readyAt: pythonRuntimeState.readyAt || null,
+      failedAt: pythonRuntimeState.failedAt || null,
+    }
+  }
+
+  function runPythonRuntimePip(requirementsFile, signal) {
+    return new Promise((resolve, reject) => {
+      if (signal.aborted) {
+        reject(new PluginError('CANCELLED', '运行时安装已取消。', 499))
+        return
+      }
+      let child
+      try {
+        child = spawn(settings.pythonPath, [
+          '-m', 'pip', 'install',
+          '--target', PYDEPS_DIR,
+          '--upgrade', '--prefer-binary',
+          '--disable-pip-version-check', '--no-input', '--progress-bar', 'off',
+          '-r', requirementsFile,
+        ], {
+          cwd: PLUGIN_DIR,
+          env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'pipe'],
+        })
+      } catch (error) {
+        reject(error)
+        return
+      }
+      let settled = false
+      let tail = ''
+      const finish = error => {
+        if (settled) return
+        settled = true
+        signal.removeEventListener('abort', abort)
+        if (error) reject(error)
+        else resolve()
+      }
+      const abort = () => { try { child.kill() } catch { /* already gone */ } }
+      signal.addEventListener('abort', abort, { once: true })
+      const record = chunk => {
+        tail = (tail + chunk.toString('utf8')).slice(-6000)
+        const clean = tail.replace(/\x1b\[[0-9;]*m/g, '')
+        const lines = clean.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+        if (lines.length) {
+          pythonRuntimeState = { ...pythonRuntimeState, detail: lines[lines.length - 1].slice(0, 260) }
+        }
+      }
+      child.stdout?.on('data', record)
+      child.stderr?.on('data', record)
+      child.once('error', error => {
+        if (error?.code === 'ENOENT') {
+          finish(new PluginError('PYTHON_MISSING', '找不到 Python。请安装 Python 3.10+（需带 pip）并确保 python 在 PATH 中，或在插件配置 pythonPath 里指定解释器。', 503))
+        } else {
+          finish(error)
+        }
+      })
+      child.once('close', code => {
+        if (signal.aborted) {
+          finish(new PluginError('CANCELLED', '运行时安装已取消。', 499))
+          return
+        }
+        if (code === 0) {
+          finish()
+          return
+        }
+        const clean = tail.replace(/\x1b\[[0-9;]*m/g, '').trim()
+        const last = clean.split(/\r?\n/).map(line => line.trim()).filter(Boolean).slice(-3).join(' ')
+        finish(new PluginError(
+          'PYTHON_RUNTIME_INSTALL_FAILED',
+          last ? `Python 运行时安装失败：${last.slice(0, 600)}` : `Python 运行时安装失败（退出码 ${code}）。`,
+          500,
+        ))
+      })
+    })
+  }
+
+  function startPythonRuntimeInstall() {
+    if (pythonRuntimeState.status === 'ready') return Promise.resolve()
+    if (pythonRuntimeSetupPromise) return pythonRuntimeSetupPromise
+    const controller = new AbortController()
+    pythonRuntimeInstallController = controller
+    pythonRuntimeState = {
+      ...pythonRuntimeState,
+      status: 'installing', stage: PYTHON_RUNTIME_REQUIREMENTS[0].stage, detail: '',
+      error: null, startedAt: nowIso(), failedAt: null, readyAt: null,
+    }
+    pythonRuntimeSetupPromise = (async () => {
+      try {
+        for (const requirement of PYTHON_RUNTIME_REQUIREMENTS) {
+          if (controller.signal.aborted) throw new PluginError('CANCELLED', '运行时安装已取消。', 499)
+          pythonRuntimeState = { ...pythonRuntimeState, stage: requirement.stage, detail: '' }
+          await runPythonRuntimePip(path.join(PLUGIN_DIR, requirement.file), controller.signal)
+        }
+        if (!pythonRuntimePackagesPresent()) {
+          throw new PluginError('PYTHON_RUNTIME_INSTALL_FAILED', 'Python 运行时安装完成后仍缺少依赖。', 500)
+        }
+        pythonRuntimeState = { ...pythonRuntimeState, status: 'ready', stage: null, detail: '', error: null, readyAt: nowIso() }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          logWarning('Could not install the Python runtime automatically:', error?.message || error)
+        }
+        pythonRuntimeState = {
+          ...pythonRuntimeState,
+          status: 'failed', stage: null, failedAt: nowIso(),
+          error: {
+            code: error?.code || 'PYTHON_RUNTIME_INSTALL_FAILED',
+            message: String(error?.message || '自动安装 Python 运行时失败。').slice(0, 800),
+          },
+        }
+      }
+    })().finally(() => {
+      if (pythonRuntimeInstallController === controller) pythonRuntimeInstallController = null
+      pythonRuntimeSetupPromise = null
+    })
+    return pythonRuntimeSetupPromise
+  }
+
+  function maybeAutoStartPythonRuntime() {
+    if (pythonRuntimeState.status === 'ready' || pythonRuntimeState.status === 'installing' || pythonRuntimeAutoAttempted) return
+    pythonRuntimeAutoAttempted = true
+    void startPythonRuntimeInstall()
+  }
+
+  function requirePythonRuntimeReady() {
+    if (pythonRuntimeState.status === 'ready') return
+    maybeAutoStartPythonRuntime()
+    if (pythonRuntimeState.status === 'installing') {
+      throw new PluginError('PYTHON_RUNTIME_INSTALLING', '首次运行所需的 Python 运行时依赖正在自动安装，请稍候再开始转写。', 409)
+    }
+    throw new PluginError('PYTHON_RUNTIME_INSTALL_FAILED', 'Python 运行时依赖尚未安装成功，请点击页面上的「重试安装」。', 409)
+  }
+
   async function getStatePayload() {
     await ensureLoaded()
+    maybeAutoStartPythonRuntime()
     const summaries = [...jobs.values()]
       .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
       .map(summarizeJob)
@@ -830,6 +987,8 @@ export function apply(ctx, config = {}) {
         diarizationModelReady: await diarizationModelsReady(),
         engine: 'SenseVoiceSmall INT8 + Silero VAD + Speaker Diarization + RapidOCR + yt-dlp/OpenCC',
         processing: activeJobId !== null,
+        pythonReady: pythonRuntimeState.status === 'ready',
+        pythonRuntime: pythonRuntimeSnapshot(),
       },
       aiModels: await getAiModelCatalog(),
     }
@@ -1856,6 +2015,7 @@ export function apply(ctx, config = {}) {
 
   async function handleUpload(request, response, url) {
     if (disposed) throw new PluginError('PLUGIN_DISPOSED', '插件已停用，请重新打开视频转写页面。', 503)
+    requirePythonRuntimeReady()
     if (activeJobId) {
       request.resume()
       const job = jobs.get(activeJobId)
@@ -1964,6 +2124,7 @@ export function apply(ctx, config = {}) {
 
   async function handleCreateUploadSession(request, response) {
     if (disposed) throw new PluginError('PLUGIN_DISPOSED', '插件已停用，请重新打开视频转写页面。', 503)
+    requirePythonRuntimeReady()
     if (activeJobId) {
       request.resume()
       throw new PluginError('BUSY', '已有转写任务正在处理，请等待完成或先取消当前任务。', 409)
@@ -2097,6 +2258,7 @@ export function apply(ctx, config = {}) {
 
   async function handleUrlJob(request, response) {
     if (disposed) throw new PluginError('PLUGIN_DISPOSED', '插件已停用，请重新打开视频转写页面。', 503)
+    requirePythonRuntimeReady()
     if (activeJobId) {
       request.resume()
       throw new PluginError('BUSY', '已有转写任务正在处理，请等待完成或先取消当前任务。', 409)
@@ -2197,6 +2359,15 @@ export function apply(ctx, config = {}) {
     }
     await ensureLoaded()
 
+    if (pathname === `${API_PREFIX}/runtime/install`) {
+      if (request.method !== 'POST') throw methodNotAllowed(request.method, 'POST')
+      request.resume()
+      if (pythonRuntimeState.status !== 'ready') void startPythonRuntimeInstall()
+      sendJson(response, pythonRuntimeState.status === 'ready' ? 200 : 202, {
+        ok: true, pythonRuntime: pythonRuntimeSnapshot(),
+      })
+      return
+    }
     if (pathname === `${API_PREFIX}/state`) {
       if (request.method !== 'GET') throw methodNotAllowed(request.method, 'GET')
       sendJson(response, 200, await getStatePayload())
@@ -2322,6 +2493,7 @@ export function apply(ctx, config = {}) {
     disposed = true
     for (const timer of saveTimers.values()) clearTimeout(timer)
     saveTimers.clear()
+    try { pythonRuntimeInstallController?.abort() } catch { /* already aborted */ }
     if (activeRun) {
       activeRun.controller.abort()
     }
@@ -2330,6 +2502,7 @@ export function apply(ctx, config = {}) {
         try { await cleanupUploadSession(session) } catch { /* best effort on unload */ }
       }
       if (activeRun?.done) await Promise.race([activeRun.done.catch(() => {}), new Promise(resolve => setTimeout(resolve, 4000))])
+      if (pythonRuntimeSetupPromise) await Promise.race([pythonRuntimeSetupPromise.catch(() => {}), new Promise(resolve => setTimeout(resolve, 2000))])
     })()
   }, 'video-to-text: cancel work on unload')
 }

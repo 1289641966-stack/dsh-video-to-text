@@ -60,12 +60,13 @@
 
 ## 环境与安装
 
-- 需要 DSH `0.3.0-rc.4`（`engines.dsh: ^0.3.0-rc.4`）与 Python 3.10+（PATH 中的 `python` 命令，或通过 `pythonPath` 指定）。
+- 需要 DSH `0.3.0-rc.4`（`engines.dsh: ^0.3.0-rc.4`）与 Python 3.10+（需带 pip；使用 PATH 中的 `python` 命令，或通过 `pythonPath` 指定解释器）。
 - 语音识别直接使用 DSH 已安装的 `sherpa-onnx-node`，不需要另外安装 Whisper 或 PyTorch。
 - 依赖位于 `pydeps/`：
   - `requirements-ocr.txt`：`av`、`numpy`、`Pillow`、`requests`、`rapidocr_onnxruntime==1.2.3`
   - `requirements-url.txt`：`yt-dlp`、`opencc-python-reimplemented`
-- 源码仓库**不提交**约 376 MB 的 `pydeps/`，也不附带模型缓存。先克隆仓库，再在插件目录运行下面的命令，把依赖安装到 `pydeps/`：
+- 源码仓库**不提交**约 376 MB 的 `pydeps/`，也不附带模型缓存。在 DSH 的 **插件 → 添加插件** 中粘贴仓库地址安装并启用后，**首次打开「视频转文字」页面会自动检测并运行 `python -m pip install`**，把上面两个 requirements 安装到 `pydeps/`；页面顶部会显示安装进度，成功后自动消失，不需要手动运行安装脚本。
+- 如果自动安装失败，页面会显示原因和 **「重试安装」** 按钮。请确认网络可用、Python 3.10+ 与 pip 已安装；也可以在插件目录手动运行下面的备用命令（例如离线安装）：
 
 ```powershell
 git clone https://github.com/1289641966-stack/dsh-video-to-text.git
@@ -73,7 +74,7 @@ cd dsh-video-to-text
 powershell -ExecutionPolicy Bypass -File .\scripts\setup-runtime.ps1
 ```
 
-然后在 DSH 的 **Plugins** 页面选择 **Add plugin**，加入克隆出来的插件目录（本地目录安装会链接整个目录，包括安装好的 `pydeps/`）。本插件不需要构建步骤。yt-dlp 通过 Python API 调用，不需要额外安装命令行程序或 ffmpeg（音视频解码仍用 PyAV）。
+依赖安装完成后即可在插件中使用，不需要构建步骤。yt-dlp 通过 Python API 调用，不需要额外安装命令行程序或 ffmpeg（音视频解码仍用 PyAV）。
 
 ## 配置（可选）
 
