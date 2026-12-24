@@ -1,3 +1,4 @@
+import {lengthOf,chunks} from '../lib/pcm.js'
 /**
  * Isolated local speech recognizer.
  *
@@ -74,9 +75,9 @@ function main() {
     debug: 0,
   }, Math.max(2, Number(config.segmentSeconds) || 30) + (Number(config.minSilenceSeconds) || 0.5) + 1)
 
-  const raw = fs.readFileSync(config.pcmPath)
-  const totalSamples = Math.floor(raw.byteLength / 2)
+  const totalSamples = lengthOf(config.pcmPath)
   const segments = []
+  const completed=new Map((config.resume||[]).map(s=>[s.start,s]))
   const languageCounts = new Map()
   const startedAt = performance.now()
   let processed = 0
@@ -92,6 +93,14 @@ function main() {
       const startSample = Math.max(0, Number(segment.start) || 0)
       const start = startSample / SAMPLE_RATE
       const end = Math.min(totalSamples / SAMPLE_RATE, start + samples.length / SAMPLE_RATE)
+      const saved=completed.get(Math.round(start*1000)/1000)
+      if(saved&&saved.end===Math.round(Math.max(start+0.05,end)*1000)/1000){
+        segments.push({...saved,index:segments.length})
+        speechSeconds+=Math.max(0,end-start)
+        if(saved.language)languageCounts.set(saved.language,(languageCounts.get(saved.language)||0)+saved.text.length)
+        detector.pop()
+        continue
+      }
       const stream = recognizer.createStream()
       stream.acceptWaveform({ sampleRate: SAMPLE_RATE, samples })
       recognizer.decode(stream)
@@ -130,15 +139,15 @@ function main() {
   }
 
   emit({ type: 'phase', phase: 'vad+decode', totalSamples })
-  for (let offset = 0; offset < totalSamples; offset += WINDOW) {
-    const count = Math.min(WINDOW, totalSamples - offset)
+  for(const raw of chunks(config.pcmPath,totalSamples))for (let offset = 0; offset < raw.length/2; offset += WINDOW) {
+    const count = Math.min(WINDOW, raw.length/2 - offset)
     if (frameBuffer.length !== count) frameBuffer = new Float32Array(count)
     for (let i = 0; i < count; i += 1) {
       frameBuffer[i] = raw.readInt16LE((offset + i) * 2) / 32768
     }
     detector.acceptWaveform(count === WINDOW ? frameBuffer : frameBuffer.subarray(0, count))
     drain()
-    processed = offset + count
+    processed += count
     reportProgress()
   }
   detector.flush()

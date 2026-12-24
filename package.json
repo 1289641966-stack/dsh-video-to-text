@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-video-to-text",
-  "version": "1.8.2",
+  "version": "1.13.0",
   "private": true,
   "license": "MIT",
   "description": "Left-sidebar video-to-text workspace: concurrent local transcription jobs, Douyin, Bilibili and YouTube subtitles with local ASR fallback, optional local speaker diarization, optional DSH-model proofreading of terms and speaker labels, cleaning and glossary correction, timed segments, sampled-frame OCR, Markdown/TXT/SRT/JSON exports, and a Video to Text + menu picker that adds completed transcripts to the current chat draft.",
@@ -45,10 +45,15 @@
     "icon.svg",
     "licenses",
     "README.md",
-    "tests"
+    "tests",
+    "requirements-runtime.txt",
+    "python/selfcheck.mp4"
   ],
   "scripts": {
-    "test": "node --test --test-isolation=none tests/transcript.test.mjs tests/cleaning.test.mjs tests/diarization.test.mjs tests/ai-proofread.test.mjs tests/contract.test.mjs tests/fulltext-view.test.mjs tests/uninstall.test.mjs tests/concurrency.test.mjs tests/transcript-picker.test.mjs"
+    "test": "node --test tests/pcm.test.mjs tests/backup.test.mjs tests/resources.test.mjs tests/transcript.test.mjs tests/cleaning.test.mjs tests/diarization.test.mjs tests/ai-proofread.test.mjs tests/contract.test.mjs tests/fulltext-view.test.mjs tests/uninstall.test.mjs tests/concurrency.test.mjs tests/transcript-picker.test.mjs tests/runtime.test.mjs tests/environment.test.mjs",
+    "quality": "node scripts/build.mjs --check && node scripts/quality.mjs",
+    "benchmark": "node scripts/benchmark.mjs",
+    "build": "node scripts/build.mjs"
   },
   "engines": {
     "dsh": "^0.3.0-rc.4"

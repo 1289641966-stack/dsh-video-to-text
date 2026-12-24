@@ -65,8 +65,11 @@ biometric identification service and do not reveal the real name of a person.
 
 ## Runtime dependencies
 
-The bundled `pydeps/` directory is installed from the pinned requirement files
-and includes (among their transitive dependencies):
+The plugin downloads [uv](https://github.com/astral-sh/uv) (MIT or Apache-2.0)
+from PyPI and, when required, a [standalone Python build](https://github.com/astral-sh/python-build-standalone).
+Runtime packages are downloaded separately using requirements-runtime.txt.
+The silent video in python/selfcheck.mp4 is an original test fixture.
+Dependencies include
 
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) — Unlicense. Used for public
   YouTube/Bilibili metadata, caption downloads and media download.
@@ -75,7 +78,7 @@ and includes (among their transitive dependencies):
   caption conversion.
 - [RapidOCR](https://github.com/RapidAI/RapidOCR) and ONNX Runtime, PyAV,
   Pillow, NumPy, Requests — licenses are included with the installed packages
-  in `pydeps/`.
+  in the private runtime.
 
 These tools are used only to process links or temporary media that the user
 chooses. Review the terms of the platform you use and only download content

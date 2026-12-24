@@ -1,0 +1,32 @@
+name: Plugin quality
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [22, 24]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install pinned test-only memory engine
+        if: hashFiles('tests/engine/package-lock.json') != ''
+        run: npm ci --prefix tests/engine --ignore-scripts --no-audit --no-fund
+      - run: npm run quality
+      - run: npm test
+        env:
+          DSH_HOME: ${{ runner.temp }}/dsh-tests
+          DSH_PROFILE_DIR: ${{ github.workspace }}/tests/engine
+          DSH_REQUIRE_ENGINE: '1'
+      - name: Verify offline package and deployment checks
+        run: node --test tests/environment.test.mjs
+        env:
+          DSH_HOME: ${{ runner.temp }}/DSH 扩展测试
+      - run: npm run benchmark --if-present

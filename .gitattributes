@@ -3,3 +3,11 @@
 *.jpg binary
 *.webp binary
 *.xlsx binary
+*.js text eol=lf
+*.mjs text eol=lf
+*.inc text eol=lf
+*.css text eol=lf
+*.yml text eol=lf
+*.json text eol=lf
+*.mp4 binary
+requirements-runtime.txt text eol=lf

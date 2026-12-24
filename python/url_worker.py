@@ -28,7 +28,7 @@ from urllib.parse import parse_qs, urlparse
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 PYDEPS = PLUGIN_ROOT / "pydeps"
-if PYDEPS.is_dir():
+if sys.prefix == sys.base_prefix and PYDEPS.is_dir():
     sys.path.insert(0, str(PYDEPS))
 
 for _stream in (sys.stdout, sys.stderr):

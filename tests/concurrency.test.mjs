@@ -133,3 +133,54 @@ test('the model downloader uses a unique partial file per worker', () => {
   assert.match(source, /os\.replace\(temporary, target\)/)
   assert.doesNotMatch(source, /temporary = target\.with_name\(target\.name \+ "\.part"\)/)
 })
+
+test('progress reuses details while transcript, correction and terminal changes invalidate', async () => {
+  const { detailVersion } = await import('../index.js')
+  const job = { segments: [], status: 'processing' }
+  let v = detailVersion(job)
+  job.progress = { percent: 40 }
+  assert.equal(detailVersion(job), v)
+  for (const update of [() => job.segments.push({}), () => { job.segments = [{}] },
+    () => { job.status = 'completed' }, () => { job.aiCorrection = { status: 'processing' } },
+    () => { job.aiCorrection.status = 'completed' }]) {
+    update()
+    assert.notEqual(detailVersion(job), v)
+    v = detailVersion(job)
+  }
+})
+
+test('summary and detail agree, omit glossary text and stop reading long OCR input', async () => {
+  const { createJob, summarizeJob, publicJob } = await import('../lib/jobs.js')
+  const job = createJob('example.mp4', 100, { glossary:'Example', ocr:true })
+  job.ocr.blocks = [{ text: 'A'.repeat(3000) }, { get text() { throw Error('read past excerpt') } }]
+  const summary = summarizeJob(job)
+  assert.equal(summary.excerpt, 'A'.repeat(140))
+  assert.equal(summary.detailVersion, publicJob(job).detailVersion)
+  assert.ok(!('glossary' in summary.options))
+})
+
+test('worker bridge returns the final event and handles structured errors and cancellation', async () => {
+  const { runJsonLinesProcess } = await import('../lib/worker-process.js')
+  const seen = []
+  const result = await runJsonLinesProcess(process.execPath, ['-e',
+    'console.log("not JSON"); console.log(JSON.stringify({type:"progress"})); console.log(JSON.stringify({type:"done",value:42}))'],
+    { onEvent: event => seen.push(event.type) })
+  assert.deepEqual(seen, ['progress', 'done'])
+  assert.equal(result.value, 42)
+  await assert.rejects(runJsonLinesProcess(process.execPath, ['-e',
+    'console.log(JSON.stringify({type:"error",code:"BAD_INPUT",message:"bad"}))']), { code:'BAD_INPUT' })
+  await assert.rejects(runJsonLinesProcess(process.execPath, [], { signal:AbortSignal.abort() }), { code:'CANCELLED' })
+})
+
+test('model streams keep alignment prompt isolated and never send attachments',async()=>{
+ const {ask}=await import('../lib/model.js')
+ let call
+ const services={agentDefaultModel:{currentSelection:()=>({model:'m',provider:'p'})},llm:{async *stream(options){call=options;yield {type:'text-delta',text:'ok'}}}}
+ assert.equal(await ask({get:key=>services[key]},'translate','sample'),'ok')
+ assert.deepEqual(call.messages,[{role:'user',content:[{type:'text',text:'sample'}]}])
+})
+test('resume files and content hashes stay out of public job payloads',async()=>{
+ const {publicJob}=await import('../lib/jobs.js')
+ const job=publicJob({resumeSegments:['hidden'],contentKey:'hidden',segments:[]})
+ assert.equal(JSON.stringify(job).includes('hidden'),false)
+})

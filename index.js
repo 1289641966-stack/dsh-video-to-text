@@ -1,3 +1,9 @@
+import {measured,withTask,resources} from './lib/resources.js'
+import {childFiles} from './lib/backup.js'
+import {ask} from './lib/model.js'
+import {createHash} from 'node:crypto'
+import {createReadStream} from 'node:fs'
+import { registerEnvironment } from './lib/environment.js'
 /**
  * Video to text · DSH Host half.
  *
@@ -8,15 +14,14 @@
  *
  * Audio speech recognition uses the `sherpa-onnx-node` runtime already shipped
  * with DSH. OCR runs in a Python helper (PyAV + RapidOCR) with packages installed
- * into the plugin's pydeps directory.
+ * into a private, verified environment in the plugin state directory.
  */
 import { randomBytes } from 'node:crypto'
 import { createWriteStream, existsSync, promises as fs } from 'node:fs'
-import { spawn } from 'node:child_process'
+import { prepareRuntime, pythonEnv } from './lib/runtime.js'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import os from 'node:os'
-import readline from 'node:readline'
 import { Transform } from 'node:stream'
 import { pipeline as streamPipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
@@ -34,17 +39,17 @@ import {
   ActiveRunRegistry, listActiveJobIds, countActiveTranscriptions, withAbortableLock,
 } from './lib/concurrency.js'
 
+import { createJob, summarizeJob, publicJob } from './lib/jobs.js'
+export { detailVersion } from './lib/jobs.js'
+import { MODEL_ASSETS, DIARIZATION_ASSETS, staticModelManifest } from './lib/model-assets.js'
+import { PluginError, publicError, logWarning, cancellationError, throwIfAborted } from './lib/errors.js'
+import { runJsonLinesProcess } from './lib/worker-process.js'
+
 export const inject = ['webServer']
 
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url))
 const PYTHON_WORKER = path.join(PLUGIN_DIR, 'python', 'media_worker.py')
 const URL_WORKER = path.join(PLUGIN_DIR, 'python', 'url_worker.py')
-const PYDEPS_DIR = path.join(PLUGIN_DIR, 'pydeps')
-const PYTHON_RUNTIME_PACKAGE_DIRS = ['av', 'numpy', 'PIL', 'cv2', 'onnxruntime', 'rapidocr_onnxruntime', 'yt_dlp', 'opencc']
-const PYTHON_RUNTIME_REQUIREMENTS = [
-  { file: 'requirements-ocr.txt', stage: 'ocr' },
-  { file: 'requirements-url.txt', stage: 'url' },
-]
 const ASR_WORKER = path.join(PLUGIN_DIR, 'workers', 'asr_worker.mjs')
 const DIARIZE_WORKER = path.join(PLUGIN_DIR, 'workers', 'diarize_worker.mjs')
 const API_PREFIX = '/api/video-to-text'
@@ -61,71 +66,6 @@ const EXPORT_FORMATS = new Map([
   ['srt', { extension: 'srt', type: 'application/x-subrip; charset=utf-8' }],
   ['json', { extension: 'json', type: 'application/json; charset=utf-8' }],
 ])
-
-const HF_REPOSITORY = 'csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17'
-const HF_REVISION = '2365baeacb507f821a0c8120fcee3d484dba7a07'
-const VAD_REPOSITORY = 'csukuangfj/vad'
-const VAD_REVISION = 'fba88cd2e921609e7675c3aaf51e0b9b295da4bc'
-const DIARIZATION_SEGMENTATION_REVISION = '9403a6902bb58e3d5ae8c7e77c3422de279db2e0'
-
-function hostedUrls(assetPath) {
-  return [
-    `https://huggingface.co/${HF_REPOSITORY}/resolve/${HF_REVISION}/${assetPath}`,
-    `https://hf-mirror.com/${HF_REPOSITORY}/resolve/${HF_REVISION}/${assetPath}`,
-  ]
-}
-
-const MODEL_ASSETS = [
-  {
-    name: 'model.int8.onnx', bytes: 239233841,
-    sha256: 'c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51',
-    urls: hostedUrls('model.int8.onnx'),
-  },
-  {
-    name: 'tokens.txt', bytes: 315894,
-    sha256: 'f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc',
-    urls: hostedUrls('tokens.txt'),
-  },
-  {
-    name: 'silero_vad.onnx', bytes: 1807522,
-    sha256: 'a35ebf52fd3ce5f1469b2a36158dba761bc47b973ea3382b3186ca15b1f5af28',
-    urls: [
-      `https://huggingface.co/${VAD_REPOSITORY}/resolve/${VAD_REVISION}/silero_vad.onnx`,
-      `https://hf-mirror.com/${VAD_REPOSITORY}/resolve/${VAD_REVISION}/silero_vad.onnx`,
-    ],
-  },
-]
-
-// Speaker diarization models are separate from the SenseVoice assets and are
-// only downloaded when the user enables speaker separation. The segmentation
-// model is converted from pyannote/segmentation-3.0; the CAM++ embedding model
-// is trained on Mandarin + English voices by the 3D-Speaker project.
-const DIARIZATION_ASSETS = [
-  {
-    name: 'segmentation.onnx', bytes: 5992913,
-    sha256: '220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079',
-    urls: [
-      `https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/${DIARIZATION_SEGMENTATION_REVISION}/model.onnx`,
-      `https://hf-mirror.com/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/${DIARIZATION_SEGMENTATION_REVISION}/model.onnx`,
-    ],
-  },
-  {
-    name: 'embedding.onnx', bytes: 28281165,
-    sha256: '53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b',
-    urls: [
-      'https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx',
-    ],
-  },
-]
-
-class PluginError extends Error {
-  constructor(code, message, status = 400) {
-    super(message)
-    this.name = 'PluginError'
-    this.code = code
-    this.status = status
-  }
-}
 
 function boundedNumber(value, fallback, min, max, { integer = false } = {}) {
   const number = Number(value)
@@ -187,15 +127,6 @@ function overallPercent(stage, stagePercent) {
     default: value = 100
   }
   return Math.round(Math.min(100, Math.max(0, value)) * 10) / 10
-}
-
-function publicError(error) {
-  if (error instanceof PluginError) return { code: error.code, message: error.message }
-  return { code: 'INTERNAL', message: '插件内部错误，请重试。' }
-}
-
-function logWarning(...parts) {
-  try { console.warn('[video-to-text]', ...parts) } catch { /* logging must not break a request */ }
 }
 
 function sendJson(response, status, payload, extraHeaders = {}) {
@@ -369,178 +300,6 @@ function permissionsForOptions(options, settings) {
   }
 }
 
-function createJob(fileName, fileSize, options, source = { kind: 'file' }) {
-  const now = nowIso()
-  const jobSource = {
-    kind: source.kind === 'url' ? 'url' : 'file',
-    ...source,
-    transcriptKind: source.transcriptKind || (source.kind === 'url' ? null : 'local-file'),
-  }
-  return {
-    version: 1,
-    id: randomBytes(8).toString('hex'),
-    fileName,
-    fileSize,
-    status: 'processing',
-    stage: 'uploading',
-    progress: { stage: 'uploading', stagePercent: 0, percent: 0 },
-    options: { ...options },
-    source: jobSource,
-    cleaning: null,
-    diarization: null,
-    aiCorrection: null,
-    aiOriginal: null,
-    media: null,
-    language: null,
-    segments: [],
-    cues: [],
-    paragraphs: [],
-    text: '',
-    ocr: {
-      enabled: options.ocr === true,
-      intervalSeconds: options.ocrIntervalSeconds,
-      blocks: [],
-      framesProcessed: 0,
-      framesKept: 0,
-      framesSkipped: 0,
-      error: null,
-    },
-    stats: null,
-    warnings: [],
-    error: null,
-    createdAt: now,
-    updatedAt: now,
-    startedAt: now,
-    completedAt: null,
-  }
-}
-
-function summarizeJob(job) {
-  const primary = job.text || (job.ocr && Array.isArray(job.ocr.blocks) ? job.ocr.blocks.map(block => block.text).join(' ') : '')
-  const { glossary, ...safeOptions } = job.options && typeof job.options === 'object' ? job.options : {}
-  const glossaryCount = parseGlossary(glossary || '').count
-  return {
-    id: job.id,
-    fileName: job.fileName,
-    fileSize: job.fileSize,
-    status: job.status,
-    stage: job.stage,
-    progress: job.progress,
-    options: { ...safeOptions, glossaryCount },
-    source: job.source || { kind: 'file', transcriptKind: 'local-file' },
-    diarization: job.diarization ? {
-      enabled: Boolean(job.diarization.enabled),
-      applied: Boolean(job.diarization.applied),
-      speakerCount: Number(job.diarization.speakerCount) || 0,
-    } : null,
-    media: job.media,
-    language: job.language,
-    stats: job.stats,
-    error: job.error,
-    warningsCount: Array.isArray(job.warnings) ? job.warnings.length : 0,
-    excerpt: String(primary || '').replace(/\s+/g, ' ').trim().slice(0, 140),
-    createdAt: job.createdAt,
-    updatedAt: job.updatedAt,
-    completedAt: job.completedAt,
-  }
-}
-
-function publicJob(job) {
-  return JSON.parse(JSON.stringify(job))
-}
-
-function cancellationError() {
-  return new PluginError('CANCELLED', '任务已取消。', 499)
-}
-
-function throwIfAborted(signal) {
-  if (signal?.aborted) throw cancellationError()
-}
-
-/**
- * Spawn a worker that emits NDJSON. All worker errors are translated into
- * PluginError with a machine-readable code; cancellation kills and joins the
- * child before the promise rejects.
- */
-function runJsonLinesProcess(command, args, { signal, onEvent, env, cwd, missingCode, missingMessage } = {}) {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(cancellationError())
-      return
-    }
-    let child
-    try {
-      child = spawn(command, args, {
-        cwd: cwd || PLUGIN_DIR,
-        env: env || process.env,
-        windowsHide: true,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      })
-    } catch (error) {
-      reject(new PluginError(missingCode || 'WORKER_START_FAILED', error?.message || 'Worker could not start', 500))
-      return
-    }
-    let settled = false
-    let errorEvent = null
-    let doneEvent = null
-    let stderrTail = ''
-    const stdout = readline.createInterface({ input: child.stdout, crlfDelay: Infinity })
-
-    const settle = (error, value) => {
-      if (settled) return
-      settled = true
-      cleanup()
-      if (error) reject(error)
-      else resolve(value)
-    }
-    const killChild = () => {
-      if (settled) return
-      try { child.kill() } catch { /* already gone */ }
-    }
-    const cleanup = () => {
-      signal?.removeEventListener('abort', killChild)
-      stdout.close()
-      child.stdout?.destroy()
-      child.stderr?.destroy()
-    }
-    signal?.addEventListener('abort', killChild, { once: true })
-
-    stdout.on('line', line => {
-      if (!line.trim()) return
-      let event
-      try { event = JSON.parse(line) } catch { return }
-      if (event.type === 'error') errorEvent = event
-      if (event.type === 'done') doneEvent = event
-      try { onEvent?.(event) } catch (error) { logWarning('Worker event listener failed:', error?.message || error) }
-    })
-    child.stderr?.on('data', chunk => {
-      stderrTail = (stderrTail + chunk.toString('utf8')).slice(-6000)
-    })
-    child.once('error', error => {
-      if (error?.code === 'ENOENT') settle(new PluginError(missingCode || 'WORKER_MISSING', missingMessage || '找不到本机运行环境。', 503))
-      else settle(new PluginError('WORKER_START_FAILED', error?.message || 'Worker could not start', 500))
-    })
-    child.once('close', code => {
-      if (settled) return
-      if (signal?.aborted) {
-        settle(cancellationError())
-        return
-      }
-      if (code === 0 && !errorEvent) {
-        settle(null, doneEvent || {})
-        return
-      }
-      const message = errorEvent?.message || stderrTail.trim().split('\n').slice(-4).join('\n') || `Worker exited with code ${code}`
-      const workerCode = errorEvent?.code || 'WORKER_FAILED'
-      settle(new PluginError(workerCode, message, 502))
-    })
-  })
-}
-
-function staticModelManifest(settings) {
-  return { directory: settings.modelDir, assets: MODEL_ASSETS }
-}
-
 function safeJoin(root, ...parts) {
   const target = path.resolve(root, ...parts)
   const normalizedRoot = path.resolve(root)
@@ -568,9 +327,8 @@ export function apply(ctx, config = {}) {
   let sherpaModuleCache
   let aiModelCatalogCache = null
   let aiModelCatalogExpiresAt = 0
-  let pythonRuntimeState = pythonRuntimePackagesPresent()
-    ? { status: 'ready', stage: null, detail: '', error: null, startedAt: null, readyAt: nowIso(), failedAt: null }
-    : { status: 'missing', stage: null, detail: '', error: null, startedAt: null, readyAt: null, failedAt: null }
+  const configuredPython = config?.pythonPath?.trim?.() || ''
+  let pythonRuntimeState = { status:'missing', stage:null, detail:'', error:null }
   let pythonRuntimeSetupPromise = null
   let pythonRuntimeAutoAttempted = false
   let pythonRuntimeInstallController = null
@@ -579,9 +337,11 @@ export function apply(ctx, config = {}) {
     return listActiveJobIds(jobs.values(), activeRuns)
   }
 
+  const lowMemory=()=>resources().memory().high||resources().memory().mb<=1024
+  const capacity=()=>lowMemory()?1:Math.max(1,Math.min(settings.maxConcurrentJobs,Math.floor(os.totalmem()/4294967296),countActiveTranscriptions(jobs.values())+Math.floor(os.freemem()/1073741824)))
   function ensureTranscriptionCapacity(request = null) {
     const active = countActiveTranscriptions(jobs.values())
-    if (active < settings.maxConcurrentJobs) return
+    if (active < capacity()) return
     try { request?.resume() } catch { /* request may already be consumed */ }
     throw new PluginError(
       'BUSY',
@@ -682,6 +442,7 @@ export function apply(ctx, config = {}) {
       if (!job.source || typeof job.source !== 'object') job.source = { kind: 'file', transcriptKind: 'local-file' }
       if (typeof job.source.transcriptKind === 'undefined') job.source.transcriptKind = job.source.kind === 'url' ? null : 'local-file'
       if (job.status === 'processing' || job.status === 'queued') {
+        if(job.stage==='speech')job.resumeSegments=job.segments
         job.status = 'failed'
         job.stage = 'failed'
         job.error = { code: 'INTERRUPTED', message: 'DSH 在任务完成前退出，请重新上传这个视频。' }
@@ -832,13 +593,10 @@ export function apply(ctx, config = {}) {
     }
   }
 
-  function pythonRuntimePackagesPresent() {
-    return PYTHON_RUNTIME_PACKAGE_DIRS.every(name => existsSync(path.join(PYDEPS_DIR, name)))
-  }
-
   function pythonRuntimeSnapshot() {
     return {
       status: pythonRuntimeState.status,
+      version: pythonRuntimeState.version || null,
       stage: pythonRuntimeState.stage || null,
       detail: pythonRuntimeState.detail || '',
       error: pythonRuntimeState.error || null,
@@ -848,98 +606,26 @@ export function apply(ctx, config = {}) {
     }
   }
 
-  function runPythonRuntimePip(requirementsFile, signal) {
-    return new Promise((resolve, reject) => {
-      if (signal.aborted) {
-        reject(new PluginError('CANCELLED', '运行时安装已取消。', 499))
-        return
-      }
-      let child
-      try {
-        child = spawn(settings.pythonPath, [
-          '-m', 'pip', 'install',
-          '--target', PYDEPS_DIR,
-          '--upgrade', '--prefer-binary',
-          '--disable-pip-version-check', '--no-input', '--progress-bar', 'off',
-          '-r', requirementsFile,
-        ], {
-          cwd: PLUGIN_DIR,
-          env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
-          windowsHide: true,
-          stdio: ['ignore', 'pipe', 'pipe'],
-        })
-      } catch (error) {
-        reject(error)
-        return
-      }
-      let settled = false
-      let tail = ''
-      const finish = error => {
-        if (settled) return
-        settled = true
-        signal.removeEventListener('abort', abort)
-        if (error) reject(error)
-        else resolve()
-      }
-      const abort = () => { try { child.kill() } catch { /* already gone */ } }
-      signal.addEventListener('abort', abort, { once: true })
-      const record = chunk => {
-        tail = (tail + chunk.toString('utf8')).slice(-6000)
-        const clean = tail.replace(/\x1b\[[0-9;]*m/g, '')
-        const lines = clean.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
-        if (lines.length) {
-          pythonRuntimeState = { ...pythonRuntimeState, detail: lines[lines.length - 1].slice(0, 260) }
-        }
-      }
-      child.stdout?.on('data', record)
-      child.stderr?.on('data', record)
-      child.once('error', error => {
-        if (error?.code === 'ENOENT') {
-          finish(new PluginError('PYTHON_MISSING', '找不到 Python。请安装 Python 3.10+（需带 pip）并确保 python 在 PATH 中，或在插件配置 pythonPath 里指定解释器。', 503))
-        } else {
-          finish(error)
-        }
-      })
-      child.once('close', code => {
-        if (signal.aborted) {
-          finish(new PluginError('CANCELLED', '运行时安装已取消。', 499))
-          return
-        }
-        if (code === 0) {
-          finish()
-          return
-        }
-        const clean = tail.replace(/\x1b\[[0-9;]*m/g, '').trim()
-        const last = clean.split(/\r?\n/).map(line => line.trim()).filter(Boolean).slice(-3).join(' ')
-        finish(new PluginError(
-          'PYTHON_RUNTIME_INSTALL_FAILED',
-          last ? `Python 运行时安装失败：${last.slice(0, 600)}` : `Python 运行时安装失败（退出码 ${code}）。`,
-          500,
-        ))
-      })
-    })
-  }
-
-  function startPythonRuntimeInstall() {
-    if (pythonRuntimeState.status === 'ready') return Promise.resolve()
+  function startPythonRuntimeInstall(rebuild = false) {
+    if (pythonRuntimeState.status === 'ready' && !rebuild) return Promise.resolve()
     if (pythonRuntimeSetupPromise) return pythonRuntimeSetupPromise
+    pythonRuntimeAutoAttempted = true
     const controller = new AbortController()
     pythonRuntimeInstallController = controller
     pythonRuntimeState = {
       ...pythonRuntimeState,
-      status: 'installing', stage: PYTHON_RUNTIME_REQUIREMENTS[0].stage, detail: '',
+      status: 'installing', stage: 'detect', detail: '',
       error: null, startedAt: nowIso(), failedAt: null, readyAt: null,
     }
     pythonRuntimeSetupPromise = (async () => {
       try {
-        for (const requirement of PYTHON_RUNTIME_REQUIREMENTS) {
-          if (controller.signal.aborted) throw new PluginError('CANCELLED', '运行时安装已取消。', 499)
-          pythonRuntimeState = { ...pythonRuntimeState, stage: requirement.stage, detail: '' }
-          await runPythonRuntimePip(path.join(PLUGIN_DIR, requirement.file), controller.signal)
-        }
-        if (!pythonRuntimePackagesPresent()) {
-          throw new PluginError('PYTHON_RUNTIME_INSTALL_FAILED', 'Python 运行时安装完成后仍缺少依赖。', 500)
-        }
+        const result = await prepareRuntime({
+          stateDir: settings.stateDir, configured: configuredPython, signal: controller.signal, rebuild,
+          report(stage, detail) { pythonRuntimeState = { ...pythonRuntimeState, stage, detail } },
+        })
+        controller.signal.throwIfAborted()
+        settings.pythonPath = result.exe
+        pythonRuntimeState.version = result.version
         pythonRuntimeState = { ...pythonRuntimeState, status: 'ready', stage: null, detail: '', error: null, readyAt: nowIso() }
       } catch (error) {
         if (!controller.signal.aborted) {
@@ -949,7 +635,7 @@ export function apply(ctx, config = {}) {
           ...pythonRuntimeState,
           status: 'failed', stage: null, failedAt: nowIso(),
           error: {
-            code: error?.code || 'PYTHON_RUNTIME_INSTALL_FAILED',
+            code: 'PYTHON_RUNTIME_INSTALL_FAILED',
             message: String(error?.message || '自动安装 Python 运行时失败。').slice(0, 800),
           },
         }
@@ -1002,7 +688,7 @@ export function apply(ctx, config = {}) {
       limits: {
         maxUploadBytes: settings.maxUploadBytes,
         historyLimit: settings.historyLimit,
-        maxConcurrentJobs: settings.maxConcurrentJobs,
+        maxConcurrentJobs: capacity(),
         allowedExtensions: [...ALLOWED_EXTENSIONS],
         glossaryMaxChars: GLOSSARY_LIMITS.maxChars,
         glossaryMaxItems: GLOSSARY_LIMITS.maxItems,
@@ -1096,11 +782,7 @@ export function apply(ctx, config = {}) {
     // verify them at a time; other jobs wait without blocking their own cancel.
     await withAbortableLock(modelPreparationLocks, 'speech-models', signal, async () => {
       beginStage(job, 'model', 0)
-      const env = {
-        ...process.env,
-        PYTHONIOENCODING: 'utf-8',
-        PYTHONUTF8: '1',
-      }
+      const env = pythonWorkerEnv()
       const done = await runJsonLinesProcess(settings.pythonPath, modelDownloadArguments(manifestPath), {
         signal, env, cwd: PLUGIN_DIR,
         missingCode: 'PYTHON_MISSING',
@@ -1132,10 +814,11 @@ export function apply(ctx, config = {}) {
       modelPath: path.join(settings.modelDir, 'model.int8.onnx'),
       tokensPath: path.join(settings.modelDir, 'tokens.txt'),
       vadPath: path.join(settings.modelDir, 'silero_vad.onnx'),
+      resume:job.resumeSegments||[],
       pcmPath: audioPath,
       outputPath,
       language: job.options.language || 'auto',
-      threads: settings.threads,
+      threads: lowMemory()?1:settings.threads,
       segmentSeconds: settings.segmentSeconds,
       minSilenceSeconds: 0.5,
       minSpeechSeconds: 0.25,
@@ -1144,6 +827,7 @@ export function apply(ctx, config = {}) {
     await fs.writeFile(configPath, JSON.stringify(configValue), 'utf8')
     beginStage(job, 'speech', 0, { segments: 0 })
     const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
+    const received=new Set(job.segments.map(s=>s.index))
     const done = await runJsonLinesProcess(process.execPath, [ASR_WORKER, configPath], {
       signal, env, cwd: PLUGIN_DIR,
       missingCode: 'ASR_RUNTIME_MISSING',
@@ -1157,9 +841,10 @@ export function apply(ctx, config = {}) {
           })
         } else if (event.type === 'segment' && event.segment) {
           const segment = event.segment
-          if (!job.segments.some(existing => existing.index === segment.index)) {
+          if (!received.has(segment.index)) {
+            received.add(segment.index)
             job.segments.push(segment)
-            job.segments.sort((a, b) => a.start - b.start)
+            if(job.segments.at(-2)?.start>segment.start)job.segments.sort((a,b)=>a.start-b.start)
             job.updatedAt = nowIso()
           }
         }
@@ -1188,7 +873,7 @@ export function apply(ctx, config = {}) {
   }
 
   function pythonWorkerEnv() {
-    return { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }
+    return pythonEnv()
   }
 
   function addUrlProxyArgument(args) {
@@ -1206,7 +891,7 @@ export function apply(ctx, config = {}) {
     const done = await runJsonLinesProcess(settings.pythonPath, [PYTHON_WORKER, 'probe', filePath], {
       signal, env: pythonWorkerEnv(), cwd: PLUGIN_DIR,
       missingCode: 'PYTHON_MISSING',
-      missingMessage: '找不到 Python 运行环境，请安装 Python 3.10 或更新版本并确认它在 PATH 中。',
+      missingMessage: '找不到运行环境，请点击重建环境。',
     })
     throwIfAborted(signal)
     if (!done || !done.media) throw new PluginError('INVALID_MEDIA', '无法读取这个视频。', 422)
@@ -1416,10 +1101,11 @@ export function apply(ctx, config = {}) {
     const configValue = {
       sherpaModule: resolveSherpaModule(),
       pcmPath,
+      sampleMB: Math.min(lowMemory()?64:512,Math.floor(resources().memory().mb/4)),
       outputPath,
       segmentationModel: path.join(settings.diarizationModelDir, 'segmentation.onnx'),
       embeddingModel: path.join(settings.diarizationModelDir, 'embedding.onnx'),
-      threads: settings.threads,
+      threads: lowMemory()?1:settings.threads,
       numClusters: Number(job.options.diarizeSpeakers) > 0 ? Number(job.options.diarizeSpeakers) : -1,
       // A stricter merge threshold avoids the frequent over-splitting of the
       // auto mode (observed on short clips and interview-style audio). When
@@ -1520,7 +1206,7 @@ export function apply(ctx, config = {}) {
   async function runOcr(job, inputPath, workDir, signal) {
     const outputPath = path.join(workDir, 'ocr-result.json')
     beginStage(job, 'ocr', 0, { current: 0, total: 0 })
-    const env = { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }
+    const env = pythonWorkerEnv()
     const done = await runJsonLinesProcess(settings.pythonPath, [
       PYTHON_WORKER, 'ocr', inputPath, outputPath,
       '--interval', String(job.options.ocrIntervalSeconds),
@@ -1630,7 +1316,7 @@ export function apply(ctx, config = {}) {
     let usage = null
     let finish = null
     try {
-      for await (const chunk of llm.stream(options)) {
+      for await (const chunk of measured(options,o=>llm.stream(o))) {
         onActivity?.()
         if (!chunk) continue
         if (chunk.type === 'text-delta') text += String(chunk.text || '')
@@ -2008,6 +1694,7 @@ export function apply(ctx, config = {}) {
         ? job.segments.reduce((total, segment) => total + Math.max(0, (Number(segment.end) || 0) - (Number(segment.start) || 0)), 0)
         : 0
       job.media.speechSeconds = Math.round((asrResult?.speechSeconds || computedSpeechSeconds) * 10) / 10
+      delete job.resumeSegments
       job.status = 'completed'
       job.stage = 'done'
       job.completedAt = nowIso()
@@ -2015,6 +1702,7 @@ export function apply(ctx, config = {}) {
       job.progress = { stage: 'done', stagePercent: 100, percent: 100 }
       job.updatedAt = nowIso()
     } catch (error) {
+      if(job.stage==='speech'&&job.segments.length)job.resumeSegments=job.segments
       const wasCancelled = signal.aborted || error?.code === 'CANCELLED'
       if (wasCancelled) {
         job.status = 'cancelled'
@@ -2062,6 +1750,31 @@ export function apply(ctx, config = {}) {
       if (!handedOffToAi) activeRuns.release(job.id, run)
       await saveNow(job).catch(() => {})
     }
+  }
+
+  async function reuse(job,sourcePath){
+    const hash=createHash('sha256').update(JSON.stringify([job.options,settings.segmentSeconds,'v1']))
+    try{for await(const chunk of createReadStream(sourcePath))hash.update(chunk)}
+    catch{return false}
+    if(disposed||jobs.get(job.id)!==job||job.status!=='processing')throw new PluginError('CANCELLED','任务已取消',409)
+    job.contentKey=hash.digest('hex')
+    const matching=[...jobs.values()].filter(x=>x!==job&&x.contentKey===job.contentKey)
+    const prior=matching.find(x=>x.status==='completed'&&!x.aiCorrection?.applied&&x.aiCorrection?.status!=='processing')
+    if(prior&&!job.options.aiProofread){
+      const copy=structuredClone(prior)
+      for(const field of ['media','segments','cues','paragraphs','text','stats','ocr','cleaning','warnings','language','diarization'])job[field]=copy[field]
+      Object.assign(job,{cached:true,status:'completed',stage:'done',completedAt:nowIso(),progress:{stage:'done',percent:100,stagePercent:100}})
+      await saveNow(job)
+      await removeWorkArtifacts(job.id)
+      return true
+    }
+    const resume=matching.filter(x=>x.resumeSegments?.length).sort((a,b)=>b.resumeSegments.length-a.resumeSegments.length)[0]
+    if(resume){
+      job.resumeSegments=resume.resumeSegments
+      job.segments=resume.resumeSegments.slice()
+      job.resumed=job.segments.length
+    }
+    return false
   }
 
   function startProcessing(job, sourcePath) {
@@ -2155,6 +1868,8 @@ export function apply(ctx, config = {}) {
       throw new PluginError('UPLOAD_FAILED', '上传没有完成，请重试。', 400)
     }
 
+    job.fileSize=received
+    if(await reuse(job,sourcePath))return sendJson(response,201,{ok:true,job:publicJob(job)})
     job.fileSize = received
     job.stage = 'probe'
     job.progress = { stage: 'probe', stagePercent: 0, percent: overallPercent('probe', 0) }
@@ -2288,6 +2003,7 @@ export function apply(ctx, config = {}) {
 
     if (session.timer) clearTimeout(session.timer)
     uploadSessions.delete(session.id)
+    if(await reuse(job,session.sourcePath))return sendJson(response,201,{ok:true,job:publicJob(job)})
     job.fileSize = received
     job.stage = 'probe'
     job.progress = { stage: 'probe', stagePercent: 0, percent: overallPercent('probe', 0) }
@@ -2406,10 +2122,14 @@ export function apply(ctx, config = {}) {
     }
     await ensureLoaded()
 
-    if (pathname === `${API_PREFIX}/runtime/install`) {
+    if (pathname === API_PREFIX + '/runtime/install' || pathname === API_PREFIX + '/runtime/rebuild') {
       if (request.method !== 'POST') throw methodNotAllowed(request.method, 'POST')
       request.resume()
-      if (pythonRuntimeState.status !== 'ready') void startPythonRuntimeInstall()
+      const rebuild = pathname.endsWith('/rebuild')
+      if (rebuild && (activeRuns.size || uploadSessions.size || countActiveTranscriptions(jobs.values()))) {
+        throw new PluginError('BUSY', '请等待当前任务结束再重建运行环境。', 409)
+      }
+      void startPythonRuntimeInstall(rebuild)
       sendJson(response, pythonRuntimeState.status === 'ready' ? 200 : 202, {
         ok: true, pythonRuntime: pythonRuntimeSnapshot(),
       })
@@ -2467,6 +2187,24 @@ export function apply(ctx, config = {}) {
       return
     }
 
+    const study=pathname.match(new RegExp('^'+API_PREFIX+'/jobs/([a-f0-9]{16})/study$'))
+    if(study&&request.method==='POST'){
+      const job=jobs.get(study[1])
+      const {kind,confirmed,offset=0}=await readJsonBody(request)
+      if(!job||job.status!=='completed'||!confirmed||!Number.isSafeInteger(offset)||offset<0)throw new PluginError('INVALID_REQUEST','请确认任务',400)
+      const prompts={chapters:'按时间划分章节，给出起止时间和标题',notes:'生成结构化课程笔记',points:'提取关键结论和依据'}
+      const bilingual=kind==='bilingual'
+      const rows=job.cues.slice(offset,offset+(bilingual?30:180))
+      if(!rows.length||(!bilingual&&!Object.hasOwn(prompts,kind)))throw new PluginError('EMPTY','需要有效语音字幕',400)
+      const input=JSON.stringify(rows.map(x=>[x.start,x.text]))
+      const result=await ask(ctx,bilingual?'逐条将中文译成英文，英文译成中文。仅返回与输入等长的译文字符串 JSON 数组，保持顺序。':prompts[kind]+'，输入时间单位秒',input,request.signal)
+      let translations
+      if(bilingual){
+        try{translations=JSON.parse(result.slice(result.indexOf('['),result.lastIndexOf(']')+1))}catch{}
+        if(!Array.isArray(translations)||translations.length!==rows.length||translations.some(x=>typeof x!=='string'))throw new PluginError('AI_FAILED','译文与字幕未对齐，请重试',502)
+      }
+      return sendJson(response,200,{ok:true,result,translations,next:offset+rows.length})
+    }
     const aiCorrectMatch = pathname.match(new RegExp(`^${API_PREFIX}/jobs/([a-f0-9]{16})/ai-correct$`))
     if (aiCorrectMatch) {
       if (request.method !== 'POST') throw methodNotAllowed(request.method, 'POST')
@@ -2490,7 +2228,11 @@ export function apply(ctx, config = {}) {
       const job = jobs.get(jobMatch[1])
       if (!job) throw new PluginError('NOT_FOUND', '找不到这条转写记录，可能已被删除。', 404)
       if (request.method === 'GET') {
-        sendJson(response, 200, { ok: true, job: publicJob(job) })
+        const from=Number(url.searchParams.get('from'))
+        const partial=job.stage==='speech'&&Number.isSafeInteger(from)&&from>0&&from<=job.segments.length&&String(job.segments[from-1].end)===url.searchParams.get('last')
+        const data=publicJob(job)
+        if(partial)data.segments=job.segments.slice(from)
+        sendJson(response,200,{ok:true,job:data,from:partial?from:0})
         return
       }
       if (request.method === 'DELETE') {
@@ -2526,11 +2268,17 @@ export function apply(ctx, config = {}) {
     }
   }
 
+  registerEnvironment(ctx, add => {
+    add('video',pythonRuntimeState.status === 'ready','video')
+    let speech = false
+    try { speech = Boolean(resolveSherpaModule()) } catch { /* optional host component */ }
+    add('speech',speech,'speech')
+  },()=>childFiles(settings.jobsDir,/^[a-f0-9]{16}$/,'job.json'))
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
     path: API_PREFIX,
     auth: 'required',
-    handler: (request, response) => route(request, response),
+    handler: (request, response) => withTask(request,()=>route(request, response)),
   }), 'video-to-text: owner-only local API')
 
   // Load history during activation so the state endpoint and prune logic are
@@ -2553,7 +2301,7 @@ export function apply(ctx, config = {}) {
     const runtimeSetup = pythonRuntimeSetupPromise
     const activeDone = () => Promise.allSettled(runsToStop.map(run => run.done).filter(Boolean))
     if (uninstalling) {
-      // Native uninstall must not race a worker or pip process that is still
+      // Native uninstall must not race a worker or installer that is still
       // writing inside the state directory. Abort, join, flush, then delete.
       await activeDone()
       if (runtimeSetup) await runtimeSetup.catch(() => {})

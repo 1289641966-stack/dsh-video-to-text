@@ -1,3 +1,4 @@
+import {lengthOf,readSamples} from '../lib/pcm.js'
 /**
  * Isolated local speaker diarization worker.
  *
@@ -63,13 +64,9 @@ function main() {
   }
   emit({ type: 'progress', percent: 5, phase: 'load' })
 
-  const raw = fs.readFileSync(config.pcmPath)
-  const totalSamples = Math.floor(raw.byteLength / 2)
+  const totalSamples = lengthOf(config.pcmPath)
   if (totalSamples <= 0) throw new Error('The PCM input is empty')
-  const samples = new Float32Array(totalSamples)
-  for (let index = 0; index < totalSamples; index += 1) {
-    samples[index] = raw.readInt16LE(index * 2) / 32768
-  }
+  const samples=readSamples(config.pcmPath,totalSamples,config.sampleMB)
   emit({ type: 'progress', percent: 15, phase: 'process' })
   const processStartedAt = performance.now()
   const rawSegments = diarizer.process(samples)

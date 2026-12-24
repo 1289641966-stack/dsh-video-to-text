@@ -26,7 +26,7 @@ from typing import Any
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 PYDEPS = PLUGIN_ROOT / "pydeps"
-if PYDEPS.is_dir():
+if sys.prefix == sys.base_prefix and PYDEPS.is_dir():
     sys.path.insert(0, str(PYDEPS))
 
 
@@ -437,7 +437,10 @@ def _download_one(session: Any, urls: list[str], target: Path, expected_bytes: i
     os.close(fd)
     temporary = Path(temporary_name)
     errors: list[str] = []
-    for url in urls:
+    # Try alternate sources before a bounded second pass.
+    for index, url in enumerate(urls * 2):
+        if index == len(urls):
+            time.sleep(1.0)
         try:
             temporary.unlink(missing_ok=True)
             digest = hashlib.sha256()
