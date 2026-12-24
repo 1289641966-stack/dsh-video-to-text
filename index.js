@@ -25,7 +25,7 @@ import {
 } from './lib/transcript.js'
 import { parseGlossary, cleanTranscriptSegments, GLOSSARY_LIMITS } from './lib/cleaning.js'
 import { normalizeSpeakerTurns, assignSpeakersToCues, buildDialogueParagraphs } from './lib/diarization.js'
-import { buildProofreadPrompt, parseProofreadResponse } from './lib/ai_proofread.js'
+import { parseProofreadResponse, runProofreadChunks, splitProofreadCues } from './lib/ai_proofread.js'
 import { trackNativeUninstall, removeOwnedPath } from './lib/uninstall.js'
 
 export const inject = ['webServer']
@@ -1578,19 +1578,8 @@ export function apply(ctx, config = {}) {
     return { code: 'AI_PROOFREAD_FAILED', message: String(error?.message || 'AI 校对失败。') }
   }
 
-  async function callAiProofread(job, instructions, signal, provider, model) {
+  async function callAiProofreadOnce(prompt, { llm, provider, model, reasoningEffort, signal }) {
     if (signal?.aborted) throw cancellationError()
-    const { llm } = resolveAiModel()
-    const prompt = buildProofreadPrompt(job, instructions)
-    let reasoningEffort
-    try {
-      const info = await llm.resolveModelInfo?.(provider, model, signal)
-      const first = Array.isArray(info?.reasoning?.efforts) ? info.reasoning.efforts[0] : null
-      if (first?.id) reasoningEffort = first.id
-    } catch {
-      // Capability lookup is optional; the actual stream call will surface
-      // an actionable error if this route cannot accept the request.
-    }
     const options = {
       provider, model,
       system: prompt.system,
@@ -1620,14 +1609,31 @@ export function apply(ctx, config = {}) {
       throw new PluginError('AI_PROOFREAD_FAILED', String(finish.failure?.message || '模型调用失败。'), 502)
     }
     if (finish?.kind === 'max-tokens') {
-      throw new PluginError('AI_OUTPUT_INVALID', '模型输出达到长度上限，校对结果不完整。', 502)
+      const error = new PluginError('AI_OUTPUT_TRUNCATED', '模型输出达到长度上限，校对结果不完整。', 502)
+      error.usage = usage
+      throw error
     }
-    const originalChars = job.cues.reduce((sum, cue) => sum + String(cue.text || '').length, 0)
     const parsed = parseProofreadResponse(text, {
       cueCount: prompt.cueCount, hasSpeakers: prompt.hasSpeakers, speakerCount: prompt.speakerCount,
-      maxSpeaker: prompt.maxSpeaker, originalChars,
+      maxSpeaker: prompt.maxSpeaker, originalChars: prompt.originalChars, originalTexts: prompt.originalTexts,
     })
     return { parsed, usage }
+  }
+
+  async function callAiProofread(job, instructions, signal, provider, model) {
+    if (signal?.aborted) throw cancellationError()
+    const { llm } = resolveAiModel()
+    let reasoningEffort
+    try {
+      const info = await llm.resolveModelInfo?.(provider, model, signal)
+      const first = Array.isArray(info?.reasoning?.efforts) ? info.reasoning.efforts[0] : null
+      if (first?.id) reasoningEffort = first.id
+    } catch {
+      // Capability lookup is optional; the actual stream call will surface
+      // an actionable error if this route cannot accept the request.
+    }
+    const request = prompt => callAiProofreadOnce(prompt, { llm, provider, model, reasoningEffort, signal })
+    return runProofreadChunks(job, instructions, request)
   }
 
   function applyProofreadToJob(job, parsed) {
@@ -1711,7 +1717,12 @@ export function apply(ctx, config = {}) {
     }
     job.updatedAt = nowIso()
     markDirty(job)
-    const timer = setTimeout(() => { try { run.controller.abort() } catch { /* ignore */ } }, 180000)
+    // Each planned batch gets the same three-minute allowance as the former
+    // single request. A max-tokens retry can add smaller calls, so leave the
+    // overall ceiling generous while still letting cancellation stop a stall.
+    const batchCount = Math.max(1, splitProofreadCues(job.cues).length)
+    const timeoutMs = Math.min(30 * 60 * 1000, Math.max(180000, batchCount * 180000))
+    const timer = setTimeout(() => { try { run.controller.abort() } catch { /* ignore */ } }, timeoutMs)
     timer.unref?.()
     run.done = runAiCorrection(job, run, { provider, model, instructions })
       .catch(error => logWarning('Unexpected AI proofreading rejection:', error?.message || error))

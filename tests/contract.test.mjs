@@ -50,6 +50,7 @@ test('client registers the sidebar entry and main panel using package-private su
   assert.match(client, /label: \(\) => translate\('panel'\)/)
   assert.doesNotMatch(client, /require\(['"]@deepseek-ai\//)
   assert.doesNotMatch(client, /document\.body\.appendChild\((?!area)/)
+  assert.match(client, /code === 'AI_OUTPUT_INVALID' && detail/)
 })
 
 test('client CSS uses theme tokens, not hard-coded colors', () => {
@@ -106,7 +107,7 @@ test('required runtime files and Python/Node worker paths exist', () => {
 })
 
 test('manifest exposes the URL intake runtime and cleaning modules', () => {
-  assert.equal(pkg.version, '1.5.0')
+  assert.equal(pkg.version, '1.5.1')
   assert.match(pkg.description, /subtitles/i)
   assert.match(pkg.description, /glossary/i)
   assert.ok(pkg.files.includes('requirements-url.txt'))

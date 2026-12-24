@@ -297,6 +297,7 @@ window.__ModuleLoader__.load({
         'error.AI_UNAVAILABLE': '当前没有可用的 DSH 模型服务，无法进行 AI 校对。',
         'error.AI_PROOFREAD_FAILED': 'AI 校对没有完成，原文没有被修改。请稍后重试。',
         'error.AI_OUTPUT_INVALID': '模型返回的校对结果不合规，已丢弃，原文没有被修改。',
+        'error.AI_OUTPUT_TRUNCATED': '模型输出达到长度上限，校对结果不完整，已丢弃，原文没有被修改。',
         'error.AI_TEXT_TOO_LONG': '文稿太长，单次 AI 校对可能超出模型上下文。',
         'error.AI_TEXT_EMPTY': '没有可供 AI 校对的文稿。',
         'error.AI_NOT_READY': '转写尚未完成，暂时不能 AI 校对。',
@@ -598,6 +599,7 @@ window.__ModuleLoader__.load({
         'error.AI_UNAVAILABLE': 'No DSH model service is available, so AI proofreading is unavailable.',
         'error.AI_PROOFREAD_FAILED': 'AI proofreading did not finish; the original text was not changed. Please try again later.',
         'error.AI_OUTPUT_INVALID': 'The model returned an invalid proofreading result. It was discarded and the original text was not changed.',
+        'error.AI_OUTPUT_TRUNCATED': 'The model output reached the length limit, so the proofreading result was incomplete. It was discarded and the original text was not changed.',
         'error.AI_TEXT_TOO_LONG': 'The transcript is too long for a single AI proofreading request.',
         'error.AI_TEXT_EMPTY': 'There is no transcript to proofread.',
         'error.AI_NOT_READY': 'The transcription is not complete yet. AI proofreading is not available.',
@@ -1282,9 +1284,14 @@ window.__ModuleLoader__.load({
 
     function localizedError(error, t) {
       const code = error && typeof error.code === 'string' ? error.code : 'UNKNOWN'
+      const detail = error && typeof error.message === 'string' ? error.message.trim() : ''
+      // Invalid-output errors carry the concrete validation failure (truncated
+      // output, duplicate cue index, text loss, ...). Keep that detail instead
+      // of collapsing every case into a misleading generic toast.
+      if (code === 'AI_OUTPUT_INVALID' && detail) return detail
       const mapped = t('error.' + code)
       if (mapped && mapped !== 'error.' + code) return mapped
-      if (error && typeof error.message === 'string' && error.message.trim()) return error.message
+      if (detail) return detail
       return t('error.UNKNOWN')
     }
 
