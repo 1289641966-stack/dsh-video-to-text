@@ -20,7 +20,7 @@ function loadClientForTest() {
   // The factory returns only the DSH plugin surface. Add the two view helpers
   // to this in-memory copy so the actual renderer can be exercised in Node.
   const marker = '    return {\n      inject:'
-  const injection = '    globalThis.__videoToTextView = { clipboardText, ResultView, STRINGS, CSS }\n'
+  const injection = '    globalThis.__videoToTextView = { clipboardText, transcriptMeta, ResultView, RunningView, HistoryPanel, STRINGS, CSS }\n'
   const index = source.lastIndexOf(marker)
   assert.ok(index > 0)
   const instrumented = source.slice(0, index) + injection + source.slice(index)
@@ -45,7 +45,7 @@ function loadClientForTest() {
   return { ...sandbox.__videoToTextView, plugin }
 }
 
-const { clipboardText, ResultView, STRINGS, CSS } = loadClientForTest()
+const { clipboardText, transcriptMeta, ResultView, RunningView, HistoryPanel, STRINGS, CSS } = loadClientForTest()
 const t = key => STRINGS.zh[key] ?? key
 const viewProps = {
   t, lang: 'zh', tab: 'all', copyState: null, onCopy() {}, onTab() {},
@@ -147,7 +147,7 @@ test('speaker column and clipboard both use the speaker label in English', () =>
   assert.equal(clipboardText(job, key => STRINGS.en[key] ?? key, 'speech', 'en'), 'speaker 1: Hello.\nspeaker 2: Hi.')
 })
 
-test('each speaker keeps a stable color tone in every transcript label', () => {
+test('each speaker keeps a stable color tone in the full transcript and timeline', () => {
   const items = [
     { start: 1, end: 3, speaker: 1, text: '第一句。' },
     { start: 4, end: 6, speaker: 2, text: '第二句。' },
@@ -160,47 +160,125 @@ test('each speaker keeps a stable color tone in every transcript label', () => {
     .filter(node => hasClass(node, 'vt-paragraph-speaker'))
   assert.deepEqual(fullLabels.map(speakerTone), [1, 2, 3, 1, 1])
 
-  const legacyTimeline = ResultView({ ...viewProps, job, tab: 'timeline' })
-  const legacyLabels = nodes(legacyTimeline).filter(node => hasClass(node, 'vt-paragraph-speaker'))
-  assert.deepEqual(legacyLabels.map(speakerTone), [1, 2, 3, 1, 1])
-  assert.equal(textOf(legacyTimeline), textOf(ResultView({ ...viewProps, job, tab: 'all' })))
+  const timelineLabels = nodes(ResultView({ ...viewProps, job, tab: 'timeline' }))
+    .filter(node => hasClass(node, 'vt-speaker-label'))
+  assert.deepEqual(timelineLabels.map(speakerTone), [1, 2, 3, 1, 1])
 })
 
-test('speaker labels use eight distinct, readable solid box colors', () => {
+test('speaker labels use eight widely separated, readable solid box colors', () => {
   const palette = [...CSS.matchAll(/\.vt-root \.vt-speaker-tone-(\d+) \{ --vt-speaker-bg:(#[0-9a-f]{6}); --vt-speaker-fg:(#[0-9a-f]{6}); \}/g)]
-  assert.deepEqual(palette.map(match => Number(match[1])), [1, 2, 3, 4, 5, 6, 7, 8])
-  assert.equal(new Set(palette.map(match => match[2])).size, 8)
+    .map(([, number, background, foreground]) => ({ number: Number(number), background, foreground }))
+  assert.deepEqual(palette.map(entry => entry.number), [1, 2, 3, 4, 5, 6, 7, 8])
+  assert.deepEqual(palette.map(entry => entry.background), [
+    '#0072b2', '#e69f00', '#009e73', '#cc79a7', '#d55e00', '#56b4e9', '#f0e442', '#111111',
+  ])
   const luminance = color => {
     const channels = color.slice(1).match(/../g).map(hex => parseInt(hex, 16) / 255)
       .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
     return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
   }
-  for (const [, , background, foreground] of palette) {
+  for (const { background, foreground } of palette) {
     const contrast = (Math.max(luminance(background), luminance(foreground)) + 0.05) /
       (Math.min(luminance(background), luminance(foreground)) + 0.05)
     assert.ok(contrast >= 4.5, `${background} with ${foreground} has contrast ${contrast.toFixed(2)}`)
   }
 
-  const rule = CSS.split('\n').find(line => line.startsWith('.vt-paragraph-speaker {'))
-  assert.ok(rule, 'missing style for .vt-paragraph-speaker')
-  assert.match(rule, /background:var\(--vt-speaker-bg\)/)
-  assert.match(rule, /color:var\(--vt-speaker-fg\)/)
-  assert.match(rule, /border:1px solid var\(--vt-speaker-bg\)/)
-  assert.doesNotMatch(rule, /filter:|hue-rotate/)
+  // OKLab distances keep neighboring tone numbers visibly apart, including the
+  // first four speakers that appear most often in a conversation.
+  const lab = color => {
+    const [r, g, b] = color.slice(1).match(/../g).map(hex => {
+      const value = parseInt(hex, 16) / 255
+      return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+    })
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    return [
+      0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+      1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+      0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+    ]
+  }
+  const distance = (left, right) => Math.hypot(...lab(left).map((value, index) => value - lab(right)[index])) * 100
+  for (let i = 0; i < palette.length; i += 1) {
+    for (let j = i + 1; j < palette.length; j += 1) {
+      const delta = distance(palette[i].background, palette[j].background)
+      assert.ok(delta >= 15, `tones ${i + 1} and ${j + 1} are too close: OKLab distance ${delta.toFixed(1)}`)
+    }
+  }
+
+  for (const selector of ['.vt-paragraph-speaker', '.vt-speaker-label']) {
+    const rule = CSS.split('\n').find(line => line.startsWith(`${selector} {`))
+    assert.ok(rule, `missing style for ${selector}`)
+    assert.match(rule, /background:var\(--vt-speaker-bg\)/)
+    assert.match(rule, /color:var\(--vt-speaker-fg\)/)
+    assert.doesNotMatch(rule, /filter:|hue-rotate/)
+  }
+  const paragraphRule = CSS.split('\n').find(line => line.startsWith('.vt-paragraph-speaker {'))
+  assert.match(paragraphRule, /border:1px solid var\(--vt-speaker-bg\)/)
 })
 
-test('transcript views contain no timeline tab or per-item times', () => {
+test('timeline keeps cue timestamps and speaker tags; the full speech transcript stays time-free', () => {
   const job = makeJob([
     { start: 1, end: 3, speaker: 1, text: '第一句。' },
     { start: 4, end: 6, speaker: 2, text: '第二句。' },
   ])
   job.ocr = { enabled: true, blocks: [{ start: 7, end: 9, text: '画面中的文字' }] }
-  for (const tab of ['all', 'ocr', 'timeline']) {
-    const result = ResultView({ ...viewProps, job, tab })
-    const text = textOf(result)
-    assert.doesNotMatch(text, /\b00:0[1-9]\b/)
-    assert.doesNotMatch(text, /逐句时间轴|Timeline/)
-    assert.equal(nodes(result).filter(node => hasClass(node, 'vt-cue-time') || hasClass(node, 'vt-ocr-time')).length, 0)
+  const timeline = ResultView({ ...viewProps, job, tab: 'timeline' })
+  assert.match(textOf(timeline), /00:01 – 00:03/)
+  assert.match(textOf(timeline), /00:04 – 00:06/)
+  assert.match(textOf(timeline), /speaker 1: 第一句。/)
+  assert.match(textOf(timeline), /speaker 2: 第二句。/)
+  assert.equal(nodes(timeline).filter(node => hasClass(node, 'vt-cue-time')).length, 2)
+
+  const ocr = textOf(ResultView({ ...viewProps, job, tab: 'ocr' }))
+  assert.match(ocr, /00:07 – 00:09/)
+  assert.match(ocr, /画面中的文字/)
+
+  const all = textOf(ResultView({ ...viewProps, job, tab: 'all' }))
+  assert.match(all, /画面中的文字/)
+  assert.match(all, /00:07 – 00:09/)
+  assert.doesNotMatch(all, /00:01 – 00:03|00:04 – 00:06/)
+})
+
+test('running transcription progress still shows each recognized segment offset', () => {
+  const job = {
+    fileName: '进行中.mp4', status: 'processing', options: {}, stats: {},
+    progress: { stage: 'asr', percent: 42, processedSeconds: 10, durationSeconds: 30 },
+    segments: [{ index: 0, start: 65, text: '正在转写的片段' }],
   }
-  assert.match(textOf(ResultView({ ...viewProps, job, tab: 'all' })), /画面中的文字/)
+  const view = RunningView({ job, t, cancelling: false, cancelError: null, onCancel() {} })
+  assert.deepEqual(nodes(view).filter(node => hasClass(node, 'vt-partial-time')).map(textOf), ['01:05'])
+  assert.match(textOf(view), /正在转写的片段/)
+})
+
+test('history records and transcript picker metadata hide wall-clock dates', () => {
+  const job = {
+    ...makeJob([
+      { start: 1, end: 3, speaker: 1, text: '第一句。' },
+      { start: 4, end: 6, speaker: 2, text: '第二句。' },
+    ]),
+    createdAt: '2026-12-24T08:29:00.000Z',
+    completedAt: '2026-12-24T08:31:00.000Z',
+    updatedAt: '2026-12-24T08:31:00.000Z',
+    media: { duration: 65 },
+    stats: { speechCues: 2, ocrBlocks: 0 },
+  }
+  const first = new Intl.DateTimeFormat('zh-CN', {
+    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+  }).format(new Date(job.updatedAt))
+  const historyText = textOf(HistoryPanel({
+    jobs: [job], currentId: null, t, confirmDeleteId: null,
+    onSelect() {}, onNew() {}, onAskDelete() {}, onCancelDelete() {}, onConfirmDelete() {},
+    deletingId: null, busy: false, busyMessage: '', locked: false,
+  }))
+  assert.match(historyText, /示例\.mp4/)
+  assert.match(historyText, /语音 2 句/)
+  assert.equal(historyText.includes(first), false, `history still shows wall-clock time: ${first}`)
+  assert.doesNotMatch(historyText, /2026|12月|16:29|16:31/)
+
+  const meta = transcriptMeta(job, t)
+  assert.ok(meta.includes(STRINGS.zh['status.completed']))
+  assert.ok(meta.some(item => item.includes('01:05'))) // media duration is not a wall-clock date
+  assert.doesNotMatch(meta.join(' '), /创建于|完成于|2026|12月|16:29|16:31/)
 })

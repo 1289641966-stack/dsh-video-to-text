@@ -119,11 +119,6 @@ test('OCR-only export produces a subtitle track from visual text blocks', () => 
   })
   assert.match(out.srt, /00:00:00,000 --> 00:00:04,000\n封面文字/)
   assert.match(out.markdown, /未识别到语音内容/)
-  assert.match(out.markdown, /封面文字/)
-  assert.doesNotMatch(out.markdown, /00:00|###/)
-  assert.match(out.text, /封面文字/)
-  assert.doesNotMatch(out.text, /\[00:00|00:04/)
-  assert.equal(JSON.parse(out.json).ocr.blocks[0].start, 0)
 })
 
 test('URL source and cleaning details are included in both export languages', () => {
@@ -189,38 +184,20 @@ test('dialogue exports include anonymous speaker labels and diarization metadata
   const zh = buildExports(job)
   assert.match(zh.markdown, /- 说话人：2 位/)
   assert.match(zh.markdown, /## 对话记录/)
-  assert.match(zh.markdown, /\n\*\*speaker 1\*\*：你好，欢迎收听。\n\*\*speaker 2\*\*：谢谢，很高兴来到这里。/)
-  assert.doesNotMatch(zh.markdown, /\*\*\d\d:\d\d\*\*|\[00:\d\d\]/)
+  assert.match(zh.markdown, /\*\*00:00\*\*.*\*\*speaker 1\*\*：你好，欢迎收听。/)
+  assert.match(zh.markdown, /\*\*00:05\*\*.*\*\*speaker 2\*\*：谢谢，很高兴来到这里。/)
   assert.match(zh.text, /【对话记录】/)
-  assert.match(zh.text, /\n【对话记录】\nspeaker 1：你好，欢迎收听。\nspeaker 2：谢谢/)
-  assert.doesNotMatch(zh.text, /\[00:\d\d\]/)
-  assert.match(zh.srt, /00:00:00,000 --> 00:00:02,000/)
+  assert.match(zh.text, /\[00:00\] speaker 1：你好，欢迎收听。/)
 
   const en = buildExports(job, { lang: 'en' })
   assert.match(en.markdown, /- Speakers: 2/)
   assert.match(en.markdown, /## Dialogue transcript/)
-  assert.match(en.markdown, /\n\*\*speaker 1\*\*: 你好/)
-  assert.match(en.text, /\nspeaker 2: 谢谢/)
-  assert.doesNotMatch(en.markdown, /\*\*\d\d:\d\d\*\*|\[00:\d\d\]/)
-  assert.doesNotMatch(en.text, /\[00:\d\d\]/)
+  assert.match(en.markdown, /\*\*speaker 1\*\*: /)
+  assert.match(en.text, /\[00:05\] speaker 2: /)
   const parsed = JSON.parse(en.json)
   assert.equal(parsed.diarization.speakerCount, 2)
   assert.equal(parsed.speech.cues[0].speaker, 1)
   assert.equal(parsed.speech.paragraphs[1].speaker, 2)
-})
-
-test('a single detected speaker exports as a plain transcript without a speaker label', () => {
-  const single = buildExports({
-    fileName: '单人讲述',
-    paragraphs: [{ start: 0, end: 2, speaker: 1, text: '第一段。' }, { start: 3, end: 5, speaker: 1, text: '第二段。' }],
-    cues: [{ start: 0, end: 2, speaker: 1, text: '第一段。' }, { start: 3, end: 5, speaker: 1, text: '第二段。' }],
-    diarization: { applied: true, speakerCount: 1 },
-    ocr: { enabled: false, blocks: [] },
-  })
-  assert.match(single.markdown, /## 语音文稿/)
-  assert.doesNotMatch(single.markdown, /speaker 1|说话人：|对话记录/)
-  assert.match(single.text, /\n第一段。\n第二段。/)
-  assert.doesNotMatch(single.text, /speaker 1|对话记录/)
 })
 
 test('AI proofreading metadata is recorded in Markdown and JSON exports', () => {

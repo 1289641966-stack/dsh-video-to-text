@@ -184,7 +184,7 @@ function createApplyHarness() {
 }
 
 test('manifest declares the picker command dependencies and test file', () => {
-  assert.equal(pkg.version, '1.8.0')
+  assert.equal(pkg.version, '1.8.1')
   assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-conversation'))
   assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-commands'))
   assert.match(pkg.scripts.test, /tests\/transcript-picker\.test\.mjs/)
@@ -262,24 +262,33 @@ test('attachment names are readable, unique, extension-safe and Windows-safe', (
   )
 })
 
-test('summary metadata is read defensively and labels optional fields', () => {
+test('summary metadata is read defensively, labels optional fields, and hides wall-clock dates', () => {
   const full = record('0123456789abcdef', '元数据.mp4', {
     media: { duration: 65 }, language: 'zh', diarization: { speakerCount: 2 },
     source: { platform: 'youtube' },
+    createdAt: '2026-12-24T08:29:00.000Z', completedAt: '2026-12-24T08:31:00.000Z',
   })
-  const items = transcriptMeta(full, en, 'en')
+  const items = transcriptMeta(full, en)
   assert.ok(items.includes('Completed'))
   assert.ok(items.some(item => item.includes('01:05')))
   assert.ok(items.some(item => item.includes('Chinese')))
   assert.ok(items.some(item => item.includes('2')))
   assert.ok(items.some(item => item.includes('YouTube')))
-  assert.doesNotThrow(() => transcriptMeta({ status: 'completed' }, zh, 'zh'))
-  assert.deepEqual([...transcriptMeta({ status: 'completed' }, zh, 'zh')], [STRINGS.zh['status.completed'] ?? 'status.completed'])
+  const timestampFormat = new Intl.DateTimeFormat('en', {
+    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+  })
+  for (const field of ['createdAt', 'completedAt']) {
+    assert.equal(items.join(' ').includes(timestampFormat.format(new Date(full[field]))), false)
+  }
+  assert.doesNotMatch(items.join(' '), /Created |Completed [A-Z][a-z]{2} |2026|Dec 24|16:29|16:31/)
+  assert.doesNotThrow(() => transcriptMeta({ status: 'completed' }, zh))
+  assert.deepEqual([...transcriptMeta({ status: 'completed' }, zh)], [STRINGS.zh['status.completed'] ?? 'status.completed'])
   const fallback = transcriptMeta(record('0123456789abcdef', '按统计.mp4', {
     media: null, diarization: null, stats: { durationSeconds: 90, speakerCount: 3 },
-  }), zh, 'zh')
+  }), zh)
   assert.ok(fallback.some(item => item.includes('01:30')))
   assert.ok(fallback.some(item => item.includes('3')))
+  assert.doesNotMatch(fallback.join(' '), /创建于|完成于|2026|12月|16:29|16:31/)
 })
 
 test('Markdown export uses the same-origin export endpoint and the active language', async () => {
