@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-video-to-text",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "private": true,
   "license": "MIT",
   "description": "Left-sidebar video-to-text workspace: Douyin, Bilibili and YouTube subtitles with local ASR fallback, optional local speaker diarization, optional DSH-model proofreading of terms and speaker labels, cleaning and glossary correction, timed segments, sampled-frame OCR, and Markdown/TXT/SRT/JSON exports.",
@@ -48,7 +48,7 @@
     "tests"
   ],
   "scripts": {
-    "test": "node --test --test-isolation=none tests/transcript.test.mjs tests/cleaning.test.mjs tests/diarization.test.mjs tests/ai-proofread.test.mjs tests/contract.test.mjs tests/uninstall.test.mjs"
+    "test": "node --test --test-isolation=none tests/transcript.test.mjs tests/cleaning.test.mjs tests/diarization.test.mjs tests/ai-proofread.test.mjs tests/contract.test.mjs tests/fulltext-view.test.mjs tests/uninstall.test.mjs"
   },
   "engines": {
     "dsh": "^0.3.0-rc.4"

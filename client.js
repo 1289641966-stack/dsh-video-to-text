@@ -143,7 +143,7 @@ window.__ModuleLoader__.load({
         diarizeTitle: '区分说话人（实验性）',
         diarizeDescLocal: '本地分离声音并整理成对话记录稿；首次会额外下载约 34 MB 模型。自动检测可能把一人拆成多个编号，已知人数时请填写预计人数。',
         diarizeDescUrl: '会额外下载音频来区分说话人；说话人只显示为编号，不会知道真实姓名。自动检测可能过度拆分，已知人数时请填写预计人数。',
-        speakerLabel: '说话人 {n}',
+        speakerLabel: 'speaker {n}',
         diarizeCount: '说话人 {n} 位',
         diarizationAutoHint: '自动说话人聚类可能把同一人拆成多个编号。如果人数已知，建议再次转写时填写「预计说话人数」，或使用下方 AI 校对按对话内容整理。',
         diarizeSpeakers: '预计说话人数',
@@ -201,7 +201,7 @@ window.__ModuleLoader__.load({
         resultAuthorChip: '作者：{value}',
         resultCleaningSummary: '清洗：{details}',
         resultDialogueTitle: '对话记录',
-        resultDialogueHint: '按说话人分组：同一说话人的连续内容合为一段，编号按首次出现顺序排列。',
+        resultDialogueHint: '按 speaker 分组：同一 speaker 的连续内容合为一段，编号按首次出现顺序排列。',
         resultCopyAll: '复制全文',
         resultCopied: '已复制',
         resultCopyFailed: '复制失败',
@@ -218,7 +218,7 @@ window.__ModuleLoader__.load({
         resultOcrDisabled: '本次转写未启用画面文字识别。',
         resultOcrNoVideo: '这个文件没有画面，本次只转写了语音。',
         resultOcrFailed: '画面文字识别未完成。',
-        resultSpeechHint: '按语音停顿整理成段，时间为该段开始时间。',
+        resultSpeechHint: '按语音停顿整理成段；时间保留在逐句时间轴中。',
         resultTimelineHint: '时间来自语音停顿；句内时间按文字长度估算。',
         resultOcrHint: '仅展示画面文字发生变化的片段；相似画面已跳过。',
         resultOcrAdjusted: '视频较长，抽帧间隔已自动调整为 {n} 秒。',
@@ -445,7 +445,7 @@ window.__ModuleLoader__.load({
         diarizeTitle: 'Separate speakers (experimental)',
         diarizeDescLocal: 'Separates voices locally into a dialogue transcript; the first use downloads about 34 MB of models. Auto mode may split one person into several numbers; set the expected count when known.',
         diarizeDescUrl: 'Downloads audio if needed to separate voices. Speakers are numbered, not named. Auto mode may over-split; set the expected count when known.',
-        speakerLabel: 'Speaker {n}',
+        speakerLabel: 'speaker {n}',
         diarizeCount: '{n} speakers',
         diarizationAutoHint: 'Automatic clustering can split one person into several numbers. If you know the count, set “Expected speakers” on the next transcription, or use AI proofreading below to tidy speaker labels from dialogue context.',
         diarizeSpeakers: 'Expected speakers',
@@ -520,7 +520,7 @@ window.__ModuleLoader__.load({
         resultOcrDisabled: 'On-screen text recognition was off for this transcription.',
         resultOcrNoVideo: 'This file has no picture; only speech was transcribed.',
         resultOcrFailed: 'On-screen text recognition did not finish.',
-        resultSpeechHint: 'Grouped by speech pauses; each time marks the start of a paragraph.',
+        resultSpeechHint: 'Grouped into paragraphs at speech pauses; timestamps remain in the timeline view.',
         resultTimelineHint: 'Times come from speech pauses; times within a segment are estimated from text length.',
         resultOcrHint: 'Only blocks where on-screen text changed are shown; similar frames are skipped.',
         resultOcrAdjusted: 'This video is long, so the frame interval was adjusted to {n} seconds.',
@@ -871,9 +871,10 @@ window.__ModuleLoader__.load({
 .vt-doc-heading-icon { display:inline-flex; color:var(--dsw-alias-brand-primary); }
 .vt-doc-heading .vt-btn { margin-left:auto; }
 .vt-hint { margin:0 0 13px; color:var(--dsw-alias-label-secondary); font-size:11.5px; line-height:1.7; }
-.vt-paragraph { display:grid; grid-template-columns:48px minmax(0,1fr); gap:10px; margin:0; padding:9px 0; }
+.vt-paragraph { margin:0; padding:9px 0; }
+.vt-paragraph.has-speaker { display:grid; grid-template-columns:88px minmax(0,1fr); column-gap:15px; align-items:start; }
 .vt-paragraph:first-of-type { padding-top:0; }
-.vt-paragraph-time { padding-top:3px; color:var(--dsw-alias-label-secondary); font-size:11px; line-height:18px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.vt-paragraph-speaker { justify-self:start; display:inline-flex; align-items:center; min-height:25px; padding:2px 9px 2px 8px; border-left:3px solid var(--dsw-alias-brand-primary); border-radius:0 6px 6px 0; background:color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,var(--dsw-alias-bg-layer-2)); color:var(--dsw-alias-brand-primary); font-size:11.5px; line-height:19px; font-weight:700; letter-spacing:.01em; white-space:nowrap; }
 .vt-paragraph-text { margin:0; color:var(--dsw-alias-label-primary); font-size:15px; line-height:1.9; white-space:pre-wrap; overflow-wrap:anywhere; }
 .vt-speaker-label { display:inline-block; margin-right:3px; padding:1px 7px; border-radius:5px; background:color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,var(--dsw-alias-bg-layer-2)); color:var(--dsw-alias-brand-primary); font-size:11.5px; font-weight:700; line-height:1.55; white-space:nowrap; vertical-align:baseline; }
 .vt-ocr-list { display:flex; flex-direction:column; gap:0; }
@@ -932,7 +933,8 @@ window.__ModuleLoader__.load({
   .vt-result-actions .vt-spacer { display:none; }
   .vt-tabs { width:100%; }
   .vt-tab { flex:1; padding:0 8px; }
-  .vt-paragraph { grid-template-columns:40px minmax(0,1fr); gap:8px; }
+  .vt-paragraph.has-speaker { grid-template-columns:74px minmax(0,1fr); column-gap:10px; }
+  .vt-paragraph-speaker { min-height:24px; padding:2px 7px 2px 6px; font-size:11px; }
   .vt-paragraph-text { font-size:14.5px; line-height:1.85; }
   .vt-cue { grid-template-columns:76px minmax(0,1fr); gap:9px; }
   .vt-cue-text { font-size:13.5px; }
@@ -1051,7 +1053,7 @@ window.__ModuleLoader__.load({
     .vt-doc-heading { margin-bottom:10px; }
     .vt-doc-heading h3 { font-size:11.5px; letter-spacing:.04em; }
     .vt-hint { margin-bottom:12px; font-size:11px; }
-    .vt-paragraph { grid-template-columns:44px minmax(0,1fr); gap:12px; padding:10px 0; }
+    .vt-paragraph { padding:10px 0; }
     .vt-progress-title h2 { font-size:15px; }
     .vt-progress-num { font-size:19px; }
     .vt-progress-track { height:6px; }
@@ -1413,22 +1415,35 @@ window.__ModuleLoader__.load({
       return value === key ? '' : value
     }
 
+    function visibleSpeakerCount(job) {
+      const speakers = new Set()
+      for (const key of ['paragraphs', 'cues']) {
+        for (const item of Array.isArray(job && job[key]) ? job[key] : []) {
+          const value = item && item.speaker
+          if (value === undefined || value === null || value === '') continue
+          const number = Number(value)
+          if (Number.isFinite(number)) speakers.add(number)
+        }
+      }
+      return speakers.size
+    }
+
     function clipboardText(job, t, scope, lang) {
       const parts = []
       const includeSpeech = !scope || scope === 'all' || scope === 'speech'
       const includeOcr = !scope || scope === 'all' || scope === 'ocr'
       const heading = title => lang === 'zh' ? `【${title}】` : `[${title}]`
-      const dialogue = Boolean(job.diarization?.applied)
+      const dialogue = visibleSpeakerCount(job) > 1
       if (scope === 'all') parts.push(fileStem(job.fileName), '')
       if (includeSpeech) {
         if (scope === 'all') parts.push(heading(dialogue ? t('resultDialogueTitle') : t('resultSpeechTitle')))
         const paragraphs = Array.isArray(job.paragraphs) ? job.paragraphs : []
         if (paragraphs.length > 0) {
           paragraphs.forEach(paragraph => {
-            const speaker = paragraph.speaker !== undefined && paragraph.speaker !== null
-              ? `${fmt(t, 'speakerLabel', { n: paragraph.speaker })}${lang === 'zh' ? '：' : ': '}`
+            const speaker = dialogue && paragraph.speaker !== undefined && paragraph.speaker !== null && paragraph.speaker !== ''
+              ? `${fmt(t, 'speakerLabel', { n: paragraph.speaker })}: `
               : ''
-            parts.push(`[${formatClock(paragraph.start)}] ${speaker}${paragraph.text}`)
+            parts.push(`${speaker}${paragraph.text}`)
           })
         } else {
           parts.push(t('resultSpeechEmpty'))
@@ -2043,13 +2058,14 @@ window.__ModuleLoader__.load({
       const warnings = Array.isArray(job.warnings) ? job.warnings : []
       const sourceInfo = sourceDisplay(job, t)
       const cleaningInfo = cleaningSummary(job, t)
-      const dialogue = Boolean(job.diarization?.applied)
+      const speakerCount = visibleSpeakerCount(job)
+      const dialogue = speakerCount > 1
       const speechTitle = dialogue ? t('resultDialogueTitle') : t('resultSpeechTitle')
       const speechHint = dialogue ? t('resultDialogueHint') : t('resultSpeechHint')
       const copySpeechLabel = dialogue ? t('resultCopyDialogue') : t('resultCopySpeech')
-      const speakerPrefix = number => number === undefined || number === null
+      const speakerPrefix = number => !dialogue || number === undefined || number === null
         ? null
-        : h('span', { className: 'vt-speaker-label' }, `${fmt(t, 'speakerLabel', { n: number })}${lang === 'zh' ? '：' : ': '}`)
+        : h('span', { className: 'vt-speaker-label' }, `${fmt(t, 'speakerLabel', { n: number })}: `)
       const ai = job.aiCorrection || null
       const aiBusy = ai?.status === 'processing'
       const aiApplied = Boolean(ai?.applied)
@@ -2111,7 +2127,7 @@ window.__ModuleLoader__.load({
             job.language ? h('span', { className: 'vt-chip' }, fmt(t, 'resultMetaLanguage', { value: languageLabel(job.language, t) })) : null,
             stats.totalChars ? h('span', { className: 'vt-chip' }, fmt(t, 'resultMetaWords', { n: stats.totalChars })) : null,
             cues.length ? h('span', { className: 'vt-chip' }, fmt(t, 'resultMetaSpeech', { n: cues.length })) : null,
-            dialogue ? h('span', { className: 'vt-chip' }, fmt(t, 'diarizeCount', { n: job.diarization.speakerCount || 0 })) : null,
+            dialogue ? h('span', { className: 'vt-chip' }, fmt(t, 'diarizeCount', { n: speakerCount })) : null,
             blocks.length ? h('span', { className: 'vt-chip' }, fmt(t, 'resultMetaOcr', { n: blocks.length })) : null,
             cleaningInfo ? h('span', { className: 'vt-chip' }, fmt(t, 'resultCleaningSummary', { details: cleaningInfo })) : null),
           job.source?.kind === 'url' && job.source.url
@@ -2164,9 +2180,16 @@ window.__ModuleLoader__.load({
               }) : null),
             paragraphs.length > 0 ? h('p', { className: 'vt-hint' }, speechHint) : null,
             paragraphs.length > 0
-              ? paragraphs.map((paragraph, index) => h('div', { key: index, className: 'vt-paragraph' },
-                h('span', { className: 'vt-paragraph-time' }, formatClock(paragraph.start)),
-                h('p', { className: 'vt-paragraph-text' }, speakerPrefix(paragraph.speaker), paragraph.text)))
+              ? paragraphs.map((paragraph, index) => h('div', {
+                key: index, className: `vt-paragraph${dialogue ? ' has-speaker' : ''}`,
+              },
+              dialogue
+                ? h('span', { className: 'vt-paragraph-speaker' },
+                  paragraph.speaker === undefined || paragraph.speaker === null || paragraph.speaker === ''
+                    ? '\u00a0'
+                    : fmt(t, 'speakerLabel', { n: paragraph.speaker }))
+                : null,
+              h('p', { className: 'vt-paragraph-text' }, paragraph.text)))
               : h('p', { className: 'vt-empty' }, t('resultSpeechEmpty'))),
           h('div', { className: 'vt-doc-section' },
             h('div', { className: 'vt-doc-heading' },
