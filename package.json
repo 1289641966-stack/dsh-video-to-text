@@ -1,9 +1,9 @@
 {
   "name": "@local/dsh-video-to-text",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "license": "MIT",
-  "description": "Left-sidebar video-to-text workspace: concurrent local transcription jobs, Douyin, Bilibili and YouTube subtitles with local ASR fallback, optional local speaker diarization, optional DSH-model proofreading of terms and speaker labels, cleaning and glossary correction, timed segments, sampled-frame OCR, and Markdown/TXT/SRT/JSON exports.",
+  "description": "Left-sidebar video-to-text workspace: concurrent local transcription jobs, Douyin, Bilibili and YouTube subtitles with local ASR fallback, optional local speaker diarization, optional DSH-model proofreading of terms and speaker labels, cleaning and glossary correction, timed segments, sampled-frame OCR, Markdown/TXT/SRT/JSON exports, and a Video to Text + menu picker that adds completed transcripts to the current chat draft.",
   "homepage": "https://github.com/1289641966-stack/dsh-video-to-text#readme",
   "repository": {
     "type": "git",
@@ -48,7 +48,7 @@
     "tests"
   ],
   "scripts": {
-    "test": "node --test --test-isolation=none tests/transcript.test.mjs tests/cleaning.test.mjs tests/diarization.test.mjs tests/ai-proofread.test.mjs tests/contract.test.mjs tests/fulltext-view.test.mjs tests/uninstall.test.mjs tests/concurrency.test.mjs"
+    "test": "node --test --test-isolation=none tests/transcript.test.mjs tests/cleaning.test.mjs tests/diarization.test.mjs tests/ai-proofread.test.mjs tests/contract.test.mjs tests/fulltext-view.test.mjs tests/uninstall.test.mjs tests/concurrency.test.mjs tests/transcript-picker.test.mjs"
   },
   "engines": {
     "dsh": "^0.3.0-rc.4"
@@ -64,7 +64,9 @@
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-layout",
         "@deepseek-ai/dsh-client-ui-sidebar",
-        "@deepseek-ai/dsh-client-ui-slots"
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-commands"
       ]
     }
   }

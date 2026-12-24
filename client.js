@@ -30,6 +30,7 @@ window.__ModuleLoader__.load({
     const TABS = ['all', 'timeline', 'ocr']
     const SPEAKER_TONE_COUNT = 8
     const ACCEPT = '.mp4,.m4v,.mov,.mkv,.webm,.avi,.wmv,.flv,.mpg,.mpeg,.ts,.mts,.m2ts,.3gp,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.wma,video/*,audio/*'
+    const MAX_PICKER_TRANSCRIPTS = 10
 
     const STRINGS = {
       zh: {
@@ -341,6 +342,48 @@ window.__ModuleLoader__.load({
         'error.INTERNAL': '插件内部错误，请重试。',
         'error.COPY_FAILED': '复制失败，请手动选择文字复制。',
         'error.DELETE_FAILED': '暂时无法删除这条记录，请稍后再试。',
+        commandLabel: 'Video to Text',
+        commandDescription: '从视频转写记录中选择文稿，加入当前聊天草稿（不会自动发送）',
+        pickerTitle: '从视频转写记录选择',
+        pickerSubtitle: '选择已有文稿作为当前对话草稿的附件，不会自动发送。',
+        pickerClose: '关闭',
+        pickerLoading: '正在读取转写记录…',
+        pickerLoadFailed: '无法读取转写记录',
+        pickerLoadFailedHint: '请确认 DSH 仍在运行，然后重试。',
+        pickerLoadNetwork: '无法连接视频转写服务，请确认 DSH 仍在运行。',
+        pickerInvalidResponse: '转写记录列表的响应不完整，请重试。',
+        pickerEmptyTitle: '还没有可用的转写文稿',
+        pickerEmptyHint: '请先在「视频转文字」页面完成一次转写，再回来选择。',
+        pickerSearchPlaceholder: '搜索文件名或文稿内容',
+        pickerSearchEmptyTitle: '没有匹配的转写记录',
+        pickerSearchEmptyHint: '换一个关键词，或清空搜索查看全部可用文稿。',
+        pickerClearSearch: '清空搜索',
+        pickerRefresh: '刷新列表',
+        pickerRefreshing: '正在刷新…',
+        pickerListLabel: '可用的转写文稿',
+        pickerSelect: '选择 {name}',
+        pickerSelectedCount: '已选择 {count} / {max} 条',
+        pickerLimit: '一次最多选择 {max} 条转写记录。',
+        pickerClearSelection: '清空选择',
+        pickerConfirm: '加入当前对话',
+        pickerConfirming: '正在获取文稿…',
+        pickerCancelExport: '取消导出',
+        pickerProgress: '正在获取 {current}/{total}：{name}',
+        pickerAdded: '已将 {count} 条转写文稿加入当前对话草稿。',
+        pickerCancelled: '已取消获取文稿。',
+        pickerThisRecord: '这条记录',
+        pickerCreated: '创建于 {time}',
+        pickerCompleted: '完成于 {time}',
+        pickerMetaSpeakers: '说话人 {n} 位',
+        pickerSessionUnavailable: '当前对话已关闭或不可用，请重新打开对话后再试。',
+        pickerSessionBusy: '当前对话正在提交或切换中，请稍候再试。',
+        pickerExportNotFound: '找不到「{name}」的转写记录，它可能已被删除。',
+        pickerExportNetwork: '获取「{name}」的文稿时网络连接失败，请确认 DSH 仍在运行。',
+        pickerExportEmpty: '「{name}」的导出文稿为空，无法加入对话。',
+        pickerExportInvalid: '「{name}」的导出内容不完整或格式异常，请重试。',
+        pickerExportHttp: '获取「{name}」的文稿失败（HTTP {status}），请重试。',
+        pickerExportFailed: '无法获取「{name}」的文稿：{reason}',
+        pickerAttachFailed: '无法把文稿加入当前对话草稿，附件已清理，请重试。',
       },
       en: {
         panel: 'Video to text',
@@ -651,6 +694,48 @@ window.__ModuleLoader__.load({
         'error.INTERNAL': 'The plugin hit an internal error. Please try again.',
         'error.COPY_FAILED': 'Copy failed. Select the text and copy it manually.',
         'error.DELETE_FAILED': 'Could not delete this record. Please try again shortly.',
+        commandLabel: 'Video to Text',
+        commandDescription: 'Choose a transcript from Video to Text and add it to the current chat draft (not sent automatically)',
+        pickerTitle: 'Choose a transcript',
+        pickerSubtitle: 'Add existing transcripts as attachments to the current chat draft. Nothing is sent automatically.',
+        pickerClose: 'Close',
+        pickerLoading: 'Loading transcripts…',
+        pickerLoadFailed: 'Could not load transcripts',
+        pickerLoadFailedHint: 'Make sure DSH is still running and try again.',
+        pickerLoadNetwork: 'Could not reach the video transcription service. Check that DSH is still running.',
+        pickerInvalidResponse: 'The transcript list response was incomplete. Please try again.',
+        pickerEmptyTitle: 'No transcripts are ready yet',
+        pickerEmptyHint: 'Finish a transcription in Video to Text first, then come back and choose it.',
+        pickerSearchPlaceholder: 'Search file names or transcript text',
+        pickerSearchEmptyTitle: 'No matching transcripts',
+        pickerSearchEmptyHint: 'Try another keyword, or clear the search to see every available transcript.',
+        pickerClearSearch: 'Clear search',
+        pickerRefresh: 'Refresh list',
+        pickerRefreshing: 'Refreshing…',
+        pickerListLabel: 'Available transcripts',
+        pickerSelect: 'Select {name}',
+        pickerSelectedCount: '{count} of {max} selected',
+        pickerLimit: 'You can choose up to {max} transcripts at a time.',
+        pickerClearSelection: 'Clear selection',
+        pickerConfirm: 'Add to chat',
+        pickerConfirming: 'Fetching transcripts…',
+        pickerCancelExport: 'Cancel export',
+        pickerProgress: 'Fetching {current}/{total}: {name}',
+        pickerAdded: 'Added {count} transcripts to the current chat draft.',
+        pickerCancelled: 'Transcript export cancelled.',
+        pickerThisRecord: 'this record',
+        pickerCreated: 'Created {time}',
+        pickerCompleted: 'Completed {time}',
+        pickerMetaSpeakers: 'Speakers: {n}',
+        pickerSessionUnavailable: 'This chat is closed or unavailable. Reopen the chat and try again.',
+        pickerSessionBusy: 'This chat is submitting or changing. Wait a moment and try again.',
+        pickerExportNotFound: 'The transcription record for “{name}” could not be found. It may have been deleted.',
+        pickerExportNetwork: 'Could not reach DSH while fetching “{name}”. Check that DSH is still running.',
+        pickerExportEmpty: 'The export for “{name}” is empty, so it cannot be added to the chat.',
+        pickerExportInvalid: 'The export for “{name}” is incomplete or has an unexpected format. Please try again.',
+        pickerExportHttp: 'Could not fetch the transcript for “{name}” (HTTP {status}). Please try again.',
+        pickerExportFailed: 'Could not fetch the transcript for “{name}”: {reason}',
+        pickerAttachFailed: 'Could not add the transcripts to the chat draft. The attachments were cleaned up; please try again.',
       },
     }
 
@@ -1101,6 +1186,62 @@ window.__ModuleLoader__.load({
     }
     @media (max-width:520px) {
       .vt-layout .vt-feature-grid, .vt-layout:not(.no-history) .vt-feature-grid { grid-template-columns:minmax(0,1fr); }
+    }
+    .vtp-backdrop { position:fixed; inset:0; z-index:3000; display:flex; align-items:center; justify-content:center; padding:24px; background:color-mix(in srgb,var(--dsw-alias-label-primary) 27%,transparent); color:var(--dsw-alias-label-primary); font-family:inherit; font-size:13px; line-height:1.6; }
+    .vtp-backdrop * { box-sizing:border-box; }
+    .vtp-backdrop button, .vtp-backdrop input { font-family:inherit; }
+    .vtp-backdrop button { color:inherit; }
+    .vtp-backdrop button:focus-visible, .vtp-backdrop input:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:2px; }
+    .vtp-dialog { width:min(780px,100%); max-height:min(88vh,800px); display:flex; flex-direction:column; overflow:hidden; border:1px solid var(--dsw-alias-border-l1); border-radius:18px; background:var(--dsw-alias-bg-layer-1); box-shadow:0 24px 70px color-mix(in srgb,var(--dsw-alias-label-primary) 20%,transparent); }
+    .vtp-dialog:focus { outline:none; }
+    .vtp-head { flex:none; display:flex; align-items:flex-start; gap:12px; padding:18px 22px 12px; }
+    .vtp-heading { flex:1; min-width:0; }
+    .vtp-heading h2 { margin:0; font-size:17px; line-height:26px; font-weight:650; letter-spacing:-.01em; }
+    .vtp-heading p { margin:3px 0 0; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:1.65; }
+    .vtp-close { flex:none; width:30px; height:30px; padding:0; display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:8px; background:transparent; color:var(--dsw-alias-label-secondary); cursor:pointer; }
+    .vtp-close:hover:not(:disabled) { background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-primary); }
+    .vtp-close:disabled { opacity:.45; cursor:not-allowed; }
+    .vtp-body { flex:1; min-height:0; display:flex; flex-direction:column; gap:9px; padding:0 22px 12px; overflow:hidden; }
+    .vtp-toolbar { flex:none; display:flex; align-items:center; gap:7px; }
+    .vtp-search { flex:1; min-width:0; height:36px; padding:0 11px; border:1px solid var(--dsw-alias-border-l2); border-radius:10px; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); font-size:12.5px; line-height:22px; }
+    .vtp-search::placeholder { color:var(--dsw-alias-label-secondary); opacity:.85; }
+    .vtp-search:disabled { opacity:.6; cursor:not-allowed; }
+    .vtp-scroll { flex:1; min-height:120px; overflow-y:auto; display:flex; flex-direction:column; }
+    .vtp-list { display:flex; flex-direction:column; gap:7px; padding:2px; }
+    .vtp-row { display:flex; align-items:flex-start; gap:10px; padding:10px 11px; border:1px solid var(--dsw-alias-border-l1); border-radius:12px; background:var(--dsw-alias-bg-base); cursor:pointer; }
+    .vtp-row:hover { border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 35%,var(--dsw-alias-border-l1)); }
+    .vtp-row.is-selected { border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 46%,var(--dsw-alias-border-l1)); background:color-mix(in srgb,var(--dsw-alias-brand-primary) 5%,var(--dsw-alias-bg-base)); }
+    .vtp-row > input { flex:none; width:15px; height:15px; margin:3px 0 0; accent-color:var(--dsw-alias-brand-primary); }
+    .vtp-row-copy { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+    .vtp-name { display:block; font-size:12.5px; line-height:20px; font-weight:600; overflow-wrap:anywhere; }
+    .vtp-excerpt { display:-webkit-box; margin:0; color:var(--dsw-alias-label-secondary); font-size:11.5px; line-height:1.6; overflow:hidden; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow-wrap:anywhere; }
+    .vtp-meta { display:flex; flex-wrap:wrap; gap:4px 6px; margin-top:3px; color:var(--dsw-alias-label-secondary); font-size:10.5px; line-height:17px; }
+    .vtp-chip { padding:1px 6px; border-radius:5px; background:var(--dsw-alias-bg-layer-2); white-space:nowrap; }
+    .vtp-alert { flex:none; display:flex; align-items:flex-start; gap:7px; padding:9px 10px; border:1px solid color-mix(in srgb,var(--dsw-alias-state-error-primary) 32%,var(--dsw-alias-border-l1)); border-radius:10px; background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 6%,var(--dsw-alias-bg-base)); color:var(--dsw-alias-label-primary); font-size:12px; line-height:1.65; overflow-wrap:anywhere; }
+    .vtp-alert-icon { flex:none; margin-top:2px; color:var(--dsw-alias-state-error-primary); }
+    .vtp-alert-copy { flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:5px; }
+    .vtp-center { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; padding:26px 18px; text-align:center; color:var(--dsw-alias-label-secondary); }
+    .vtp-center-icon { width:44px; height:44px; display:flex; align-items:center; justify-content:center; border-radius:13px; color:var(--dsw-alias-brand-primary); background:color-mix(in srgb,var(--dsw-alias-brand-primary) 9%,var(--dsw-alias-bg-layer-1)); border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 15%,var(--dsw-alias-border-l1)); }
+    .vtp-center h3 { margin:2px 0 0; color:var(--dsw-alias-label-primary); font-size:14px; line-height:22px; font-weight:650; }
+    .vtp-center p { margin:0; max-width:470px; font-size:12px; line-height:1.75; }
+    .vtp-foot { flex:none; display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; padding:12px 22px; border-top:1px solid var(--dsw-alias-border-l1); }
+    .vtp-foot-copy { flex:1 1 150px; min-width:0; display:flex; flex-direction:column; gap:1px; }
+    .vtp-count { color:var(--dsw-alias-label-secondary); font-size:11.5px; line-height:1.6; }
+    .vtp-hint { color:var(--dsw-alias-label-secondary); font-size:11px; line-height:1.55; overflow-wrap:anywhere; }
+    .vtp-actions { margin-left:auto; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:7px; }
+    @media (max-width:560px) {
+      .vtp-backdrop { padding:10px; }
+      .vtp-dialog { max-height:94vh; }
+      .vtp-head { padding:15px 15px 10px; }
+      .vtp-body { padding:0 15px 10px; }
+      .vtp-foot { padding:10px 15px; }
+      .vtp-toolbar { flex-wrap:wrap; }
+      .vtp-search { flex-basis:100%; }
+      .vtp-actions { width:100%; }
+      .vtp-actions .vt-btn { flex:1; }
+    }
+    @media (prefers-reduced-motion:reduce) {
+      .vtp-backdrop *, .vtp-backdrop *::before, .vtp-backdrop *::after { animation:none !important; transition:none !important; }
     }
 `
 
@@ -1686,6 +1827,648 @@ window.__ModuleLoader__.load({
         throw error
       }
       return payload
+    }
+
+    function pickerError(code, message, extra) {
+      const error = new Error(message || code)
+      error.code = code
+      if (extra && typeof extra === 'object') Object.assign(error, extra)
+      return error
+    }
+
+    function pickerCancelledError() {
+      const error = new Error('Cancelled')
+      error.code = 'PICKER_CANCELLED'
+      error.name = 'AbortError'
+      return error
+    }
+
+    function pickerAborted(signal) {
+      return Boolean(signal && signal.aborted)
+    }
+
+    function pickerAbortCheck(signal) {
+      if (pickerAborted(signal)) throw pickerCancelledError()
+    }
+
+    function pickerStateRecords(payload) {
+      if (!payload || !Array.isArray(payload.jobs)) {
+        throw pickerError('PICKER_STATE_INVALID', 'The transcript list response was incomplete')
+      }
+      return pickerTranscriptRecords(payload.jobs)
+    }
+
+    function pickerTranscriptRecords(jobs) {
+      if (!Array.isArray(jobs)) return []
+      const ready = []
+      for (const job of jobs) {
+        if (!job || typeof job !== 'object') continue
+        if (job.status !== 'completed') continue
+        if (typeof job.id !== 'string' || !/^[a-f0-9]{16}$/.test(job.id)) continue
+        const excerpt = typeof job.excerpt === 'string' ? job.excerpt.trim() : ''
+        const stats = job.stats && typeof job.stats === 'object' ? job.stats : {}
+        const totalChars = Number(stats.totalChars) || (Number(stats.speechChars) || 0) + (Number(stats.ocrChars) || 0)
+        if (!excerpt && !(Number.isFinite(totalChars) && totalChars > 0)) continue
+        ready.push(job)
+      }
+      const time = value => {
+        const ms = Date.parse(typeof value === 'string' ? value : '')
+        return Number.isFinite(ms) ? ms : 0
+      }
+      return ready.sort((a, b) => time(b.completedAt || b.createdAt) - time(a.completedAt || a.createdAt))
+    }
+
+    function pickerSearchText(job) {
+      const source = job && job.source && typeof job.source === 'object' ? job.source : null
+      return [job && job.fileName, job && job.excerpt, job && job.language, source && source.platform]
+        .filter(value => typeof value === 'string' && value)
+        .join(' ')
+        .toLocaleLowerCase()
+    }
+
+    function transcriptAttachmentName(job, lang) {
+      const zh = String(lang || '').toLowerCase().startsWith('zh')
+      let raw = job && typeof job.fileName === 'string' ? job.fileName : ''
+      raw = raw.split(/[\\/]/).pop() || ''
+      let stem = raw.replace(/\.[^./\\]{1,16}$/u, '')
+      stem = stem.replace(/[<>:"/\\|?*\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ')
+      stem = stem.replace(/\s+/g, ' ').replace(/^[ .]+|[ .]+$/g, '')
+      const chars = Array.from(stem)
+      if (chars.length > 60) stem = chars.slice(0, 60).join('').replace(/[ .]+$/g, '')
+      if (!stem) stem = zh ? '转写稿' : 'transcript'
+      let id = String(job && job.id || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16)
+      if (!id) id = 'unknown'
+      return `${zh ? '转写' : 'transcript'}-${stem}-${id}.md`
+    }
+
+    async function fetchTranscriptMarkdown(job, lang, options) {
+      const opts = options || {}
+      const fetchImpl = typeof opts.fetchImpl === 'function' ? opts.fetchImpl : fetch
+      const signal = opts.signal
+      const recordName = job && typeof job.fileName === 'string' ? job.fileName : ''
+      const langCode = String(lang || '').toLowerCase().startsWith('zh') ? 'zh' : 'en'
+      pickerAbortCheck(signal)
+      const jobId = job && job.id
+      let response
+      try {
+        response = await fetchImpl(`${API}/jobs/${encodeURIComponent(String(jobId))}/export?format=markdown&lang=${langCode}`, {
+          method: 'GET',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { accept: 'text/markdown, text/plain;q=0.9, */*;q=0.1' },
+          ...(signal ? { signal } : {}),
+        })
+      } catch (cause) {
+        if (pickerAborted(signal) || (cause && cause.name === 'AbortError')) throw pickerCancelledError()
+        throw pickerError('PICKER_EXPORT_NETWORK', 'Network request failed', { cause, recordName })
+      }
+      if (!response || typeof response.ok !== 'boolean') {
+        throw pickerError('PICKER_EXPORT_INVALID', 'Unexpected export response', { recordName })
+      }
+      if (!response.ok) {
+        let payload = null
+        try { payload = await response.json() } catch { /* non-JSON error body */ }
+        if (pickerAborted(signal)) throw pickerCancelledError()
+        const status = Number(response.status) || 0
+        if (status === 404) throw pickerError('PICKER_EXPORT_NOT_FOUND', 'Transcription record not found', { status, recordName })
+        const info = payload && payload.error && typeof payload.error === 'object' ? payload.error : null
+        const code = info && typeof info.code === 'string' && info.code ? info.code : 'PICKER_EXPORT_HTTP'
+        throw pickerError(code, info && typeof info.message === 'string' ? info.message : `HTTP ${status}`, { status, recordName })
+      }
+      let text
+      try { text = await response.text() } catch (cause) {
+        if (pickerAborted(signal) || (cause && cause.name === 'AbortError')) throw pickerCancelledError()
+        throw pickerError('PICKER_EXPORT_INCOMPLETE', 'Could not read the export body', { cause, status: Number(response.status) || 0, recordName })
+      }
+      if (pickerAborted(signal)) throw pickerCancelledError()
+      if (typeof text !== 'string' || text.trim() === '') {
+        throw pickerError('PICKER_EXPORT_EMPTY', 'The export is empty', { recordName })
+      }
+      const headers = response.headers
+      let contentType = ''
+      if (headers && typeof headers.get === 'function') contentType = String(headers.get('content-type') || '').toLowerCase()
+      if (/text\/html|application\/json/.test(contentType)) {
+        throw pickerError('PICKER_EXPORT_INVALID', 'Unexpected export content type', { recordName })
+      }
+      if (headers && typeof headers.get === 'function' && typeof TextEncoder === 'function') {
+        const encoding = String(headers.get('content-encoding') || '').toLowerCase()
+        const declared = Number(headers.get('content-length'))
+        if (!encoding && Number.isFinite(declared) && declared > 0) {
+          let bytes = null
+          try { bytes = new TextEncoder().encode(text).length } catch { bytes = null }
+          if (bytes !== null && bytes !== declared) {
+            throw pickerError('PICKER_EXPORT_INCOMPLETE', 'The export body was truncated', { recordName })
+          }
+        }
+      }
+      return text
+    }
+
+    async function prepareTranscriptAttachments(records, lang, options) {
+      const opts = options || {}
+      const list = Array.isArray(records) ? records : []
+      const FileCtor = typeof opts.File === 'function' ? opts.File : File
+      const files = []
+      for (let index = 0; index < list.length; index += 1) {
+        pickerAbortCheck(opts.signal)
+        const record = list[index]
+        try {
+          if (typeof opts.onProgress === 'function') {
+            opts.onProgress({ current: index + 1, total: list.length, name: record && record.fileName || '' })
+          }
+        } catch { /* progress is best-effort */ }
+        let text
+        try { text = await fetchTranscriptMarkdown(record, lang, opts) } catch (error) {
+          if (error && typeof error === 'object' && !error.recordName) {
+            try { error.recordName = record && record.fileName || '' } catch { /* ignore */ }
+          }
+          throw error
+        }
+        pickerAbortCheck(opts.signal)
+        files.push(new FileCtor([text], transcriptAttachmentName(record, lang), {
+          type: 'text/markdown;charset=utf-8',
+          lastModified: Date.now(),
+        }))
+      }
+      pickerAbortCheck(opts.signal)
+      return files
+    }
+
+    function pickerTargetBlocker(sessions, conversation, sessionId) {
+      if (typeof sessionId !== 'string' || !sessionId) return 'unavailable'
+      if (!sessions || typeof sessions.binding !== 'function' || !conversation) return 'unavailable'
+      if (!conversation.input || typeof conversation.input.for !== 'function') return 'unavailable'
+      if (typeof conversation.createDrafts !== 'function' || typeof conversation.releaseDraftAttachments !== 'function') return 'unavailable'
+      try {
+        const binding = sessions.binding(sessionId)
+        if (!binding || !binding.session || typeof binding.session.getSnapshot !== 'function') return 'unavailable'
+        const snapshot = binding.session.getSnapshot()
+        if (!snapshot || snapshot.removed || (snapshot.subagent !== null && snapshot.subagent !== undefined)) return 'unavailable'
+        const input = conversation.input.for(binding.ctx)
+        if (!input || typeof input.addAttachments !== 'function' || !input.state || typeof input.state.getSnapshot !== 'function') return 'unavailable'
+        const inputState = input.state.getSnapshot()
+        const phase = inputState && inputState.phase
+        if (phase === 'adjudicating' || phase === 'submitting' || phase === 'sending') return 'busy'
+        return ''
+      } catch {
+        return 'unavailable'
+      }
+    }
+
+    function pickerTargetError(blocker) {
+      const busy = blocker === 'busy'
+      return pickerError(
+        busy ? 'PICKER_SESSION_BUSY' : 'PICKER_SESSION_UNAVAILABLE',
+        busy ? 'The chat is busy' : 'The chat is unavailable',
+      )
+    }
+
+    function pickerLoadErrorText(error, t) {
+      const code = error && typeof error.code === 'string' ? error.code : ''
+      if (code === 'PICKER_STATE_INVALID') return t('pickerInvalidResponse')
+      if (code === 'NETWORK_ERROR') return t('pickerLoadNetwork')
+      if (code) {
+        const mapped = t('error.' + code)
+        if (mapped && mapped !== 'error.' + code) return mapped
+      }
+      return t('pickerLoadFailed')
+    }
+
+    function pickerExportErrorText(error, t) {
+      const code = error && typeof error.code === 'string' ? error.code : ''
+      const rawName = error && typeof error.recordName === 'string' ? error.recordName.trim() : ''
+      const name = rawName || t('pickerThisRecord')
+      if (code === 'PICKER_EXPORT_NOT_FOUND') return fmt(t, 'pickerExportNotFound', { name })
+      if (code === 'PICKER_EXPORT_NETWORK' || code === 'NETWORK_ERROR') return fmt(t, 'pickerExportNetwork', { name })
+      if (code === 'PICKER_EXPORT_EMPTY') return fmt(t, 'pickerExportEmpty', { name })
+      if (code === 'PICKER_EXPORT_INVALID' || code === 'PICKER_EXPORT_INCOMPLETE') return fmt(t, 'pickerExportInvalid', { name })
+      if (code === 'PICKER_EXPORT_HTTP') return fmt(t, 'pickerExportHttp', { name, status: error && error.status ? error.status : '?' })
+      if (code === 'PICKER_SESSION_UNAVAILABLE') return t('pickerSessionUnavailable')
+      if (code === 'PICKER_SESSION_BUSY') return t('pickerSessionBusy')
+      if (code === 'PICKER_ATTACH_FAILED') return t('pickerAttachFailed')
+      const mapped = code ? t('error.' + code) : ''
+      if (mapped && mapped !== 'error.' + code) return fmt(t, 'pickerExportFailed', { name, reason: mapped })
+      const detail = error && typeof error.message === 'string' ? error.message.trim() : ''
+      return fmt(t, 'pickerExportFailed', { name, reason: detail || t('error.UNKNOWN') })
+    }
+
+    function transcriptMeta(job, t, lang) {
+      const items = []
+      if (job && job.status === 'completed') items.push(t('status.completed'))
+      const mediaDuration = Number(job && job.media && job.media.duration)
+      const statsDuration = Number(job && job.stats && job.stats.durationSeconds)
+      const seconds = Number.isFinite(mediaDuration) && mediaDuration > 0
+        ? mediaDuration
+        : (Number.isFinite(statsDuration) && statsDuration > 0 ? statsDuration : 0)
+      if (seconds > 0) items.push(fmt(t, 'jobMetaDuration', { value: formatClock(seconds) }))
+      if (job && typeof job.language === 'string' && job.language.trim()) {
+        items.push(fmt(t, 'resultMetaLanguage', { value: languageLabel(job.language.trim(), t) }))
+      }
+      let speakerCount = 0
+      for (const value of [job && job.diarization && job.diarization.speakerCount, job && job.stats && job.stats.speakerCount]) {
+        const number = Number(value)
+        if (Number.isFinite(number) && number > 0) { speakerCount = number; break }
+      }
+      if (speakerCount > 0) items.push(fmt(t, 'pickerMetaSpeakers', { n: speakerCount }))
+      const created = formatDate(job && job.createdAt, lang)
+      if (created) items.push(fmt(t, 'pickerCreated', { time: created }))
+      const completed = formatDate(job && job.completedAt, lang)
+      if (completed) items.push(fmt(t, 'pickerCompleted', { time: completed }))
+      if (job && job.source && typeof job.source.platform === 'string' && job.source.platform) {
+        items.push(platformLabel(job.source.platform, t))
+      }
+      return items
+    }
+
+    function commitTranscriptDrafts(conversation, input, sessionId, files) {
+      let drafts
+      try { drafts = conversation.createDrafts(sessionId, files, true) } catch (cause) {
+        throw pickerError('PICKER_ATTACH_FAILED', 'Could not create draft attachments', { cause })
+      }
+      if (!Array.isArray(drafts) || drafts.length !== files.length) {
+        if (Array.isArray(drafts)) {
+          try { conversation.releaseDraftAttachments(drafts) } catch { /* best-effort cleanup */ }
+        }
+        throw pickerError('PICKER_ATTACH_FAILED', 'Draft attachments were not created')
+      }
+      let accepted = false
+      try { accepted = input.addAttachments(drafts.map(draft => draft.id)) === true } catch { accepted = false }
+      if (!accepted) {
+        try { conversation.releaseDraftAttachments(drafts) } catch { /* best-effort cleanup */ }
+        throw pickerError('PICKER_ATTACH_FAILED', 'The chat did not accept the draft attachments')
+      }
+      return drafts
+    }
+
+    async function addTranscriptsToDraft(options) {
+      const opts = options || {}
+      const ctx = opts.ctx
+      const sessionId = opts.sessionId
+      const records = Array.isArray(opts.records) ? opts.records : []
+      let services = {}
+      try { services = { sessions: ctx.get('sessions'), conversation: ctx.get('conversation') } } catch { services = {} }
+      const before = pickerTargetBlocker(services.sessions, services.conversation, sessionId)
+      if (before) throw pickerTargetError(before)
+      if (records.length === 0) return { drafts: [], input: null }
+      const files = await prepareTranscriptAttachments(records, opts.lang, opts)
+      pickerAbortCheck(opts.signal)
+      let current = {}
+      try { current = { sessions: ctx.get('sessions'), conversation: ctx.get('conversation') } } catch { current = {} }
+      const blocker = pickerTargetBlocker(current.sessions, current.conversation, sessionId)
+      if (blocker) throw pickerTargetError(blocker)
+      let binding
+      try { binding = current.sessions.binding(sessionId) } catch { binding = null }
+      if (!binding) throw pickerTargetError('unavailable')
+      let input
+      try { input = current.conversation.input.for(binding.ctx) } catch { input = null }
+      if (!input || typeof input.addAttachments !== 'function') throw pickerTargetError('unavailable')
+      const drafts = commitTranscriptDrafts(current.conversation, input, sessionId, files)
+      return { drafts, input }
+    }
+
+    function createTranscriptPickerStore() {
+      let state = { open: false, sessionId: null, generation: 0 }
+      const listeners = new Set()
+      const emit = () => { for (const listener of listeners) listener() }
+      return {
+        getSnapshot: () => state,
+        subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener) } },
+        open(sessionId) {
+          state = { open: true, sessionId, generation: state.generation + 1 }
+          emit()
+        },
+        close() {
+          if (!state.open) return
+          state = { ...state, open: false, sessionId: null }
+          emit()
+        },
+      }
+    }
+
+    function useTranscriptPickerStore(store) {
+      const [, force] = React.useReducer(value => value + 1, 0)
+      useEffect(() => store.subscribe(() => force(value => value + 1)), [store])
+      return store.getSnapshot()
+    }
+
+    function useTranscriptDialogTrap(dialogRef, onEscape, onBackdrop) {
+      const callbacks = useRef({ onEscape, onBackdrop })
+      callbacks.current = { onEscape, onBackdrop }
+      useEffect(() => {
+        const previous = document.activeElement
+        const body = document.body
+        const previousOverflow = body ? body.style.overflow : ''
+        if (body) body.style.overflow = 'hidden'
+        const focusFirst = () => {
+          const root = dialogRef.current
+          if (!root) return
+          const target = root.querySelector('[data-vt-picker-autofocus]')
+            || root.querySelector('input:not([disabled]), button:not([disabled]), [href], select:not([disabled]), textarea:not([disabled])')
+          if (target && typeof target.focus === 'function') target.focus()
+          else if (typeof root.focus === 'function') root.focus()
+        }
+        const focusTimer = window.setTimeout(focusFirst, 0)
+        const keydown = event => {
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            if (callbacks.current.onEscape) callbacks.current.onEscape()
+            return
+          }
+          if (event.key !== 'Tab' || !dialogRef.current) return
+          const nodes = [...dialogRef.current.querySelectorAll('button:not([disabled]), input:not([disabled]), [href], select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+            .filter(node => node.offsetParent !== null)
+          if (nodes.length === 0) { event.preventDefault(); return }
+          const first = nodes[0]
+          const last = nodes[nodes.length - 1]
+          if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+          else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+        }
+        document.addEventListener('keydown', keydown)
+        return () => {
+          window.clearTimeout(focusTimer)
+          document.removeEventListener('keydown', keydown)
+          if (body) body.style.overflow = previousOverflow
+          if (previous && previous.isConnected && typeof previous.focus === 'function') {
+            try { previous.focus() } catch { /* element disappeared */ }
+          }
+        }
+      }, [])
+      return event => { if (event.target === event.currentTarget && callbacks.current.onBackdrop) callbacks.current.onBackdrop() }
+    }
+
+    function TranscriptPickerOverlay({ appCtx, store }) {
+      const state = useTranscriptPickerStore(store)
+      const [, forceLocale] = React.useReducer(value => value + 1, 0)
+      useEffect(() => {
+        if (!appCtx.locale || typeof appCtx.locale.subscribe !== 'function') return undefined
+        const stop = appCtx.locale.subscribe(() => forceLocale(value => value + 1))
+        return typeof stop === 'function' ? stop : undefined
+      }, [appCtx])
+      if (!state.open) return null
+      const locale = appCtx.locale
+      const snapshot = locale && typeof locale.getSnapshot === 'function' ? locale.getSnapshot() : null
+      const active = locale && typeof locale.getLocale === 'function' ? locale.getLocale().active : snapshot && snapshot.active
+      const lang = String(active || '').toLowerCase().startsWith('zh') ? 'zh' : 'en'
+      return h(TranscriptPickerDialog, {
+        key: state.generation,
+        appCtx,
+        store,
+        sessionId: state.sessionId,
+        t: locale.bind(NS),
+        lang,
+      })
+    }
+
+    function TranscriptPickerDialog({ appCtx, store, sessionId, t, lang }) {
+      const [jobs, setJobs] = useState([])
+      const [loading, setLoading] = useState(true)
+      const [loadError, setLoadError] = useState(null)
+      const [loadTick, setLoadTick] = useState(0)
+      const [query, setQuery] = useState('')
+      const [selected, setSelected] = useState(() => new Map())
+      const [busy, setBusy] = useState(false)
+      const [progress, setProgress] = useState(null)
+      const [error, setError] = useState('')
+      const [notice, setNotice] = useState('')
+      const dialogRef = useRef(null)
+      const abortRef = useRef(null)
+      const loadSeq = useRef(0)
+      const mountedRef = useRef(true)
+      const busyRef = useRef(false)
+
+      useEffect(() => {
+        mountedRef.current = true
+        return () => {
+          mountedRef.current = false
+          const controller = abortRef.current
+          if (controller) {
+            try { controller.abort() } catch { /* already aborted */ }
+          }
+        }
+      }, [])
+
+      useEffect(() => {
+        const controller = new AbortController()
+        const seq = loadSeq.current + 1
+        loadSeq.current = seq
+        let alive = true
+        setLoading(true)
+        setLoadError(null)
+        requestJson(`${API}/state`, { signal: controller.signal }).then(payload => {
+          if (!alive || seq !== loadSeq.current) return
+          let records
+          try { records = pickerStateRecords(payload) } catch (cause) {
+            setLoadError(cause)
+            setLoading(false)
+            return
+          }
+          setJobs(records)
+          setLoading(false)
+        }).catch(cause => {
+          if (!alive || seq !== loadSeq.current || controller.signal.aborted) return
+          setLoadError(cause)
+          setLoading(false)
+        })
+        return () => {
+          alive = false
+          controller.abort()
+        }
+      }, [loadTick])
+
+      const selectedCount = selected.size
+      const normalizedQuery = query.trim().toLocaleLowerCase()
+      const visible = normalizedQuery ? jobs.filter(job => pickerSearchText(job).includes(normalizedQuery)) : jobs
+
+      function close() {
+        if (busyRef.current) return
+        store.close()
+      }
+
+      const onBackdrop = useTranscriptDialogTrap(dialogRef, close, close)
+
+      function reload() {
+        if (busyRef.current) return
+        setNotice('')
+        setLoadTick(value => value + 1)
+      }
+
+      function toggle(job) {
+        if (busyRef.current) return
+        setError('')
+        setNotice('')
+        const next = new Map(selected)
+        if (next.has(job.id)) {
+          next.delete(job.id)
+          setSelected(next)
+          return
+        }
+        if (next.size >= MAX_PICKER_TRANSCRIPTS) {
+          setError(fmt(t, 'pickerLimit', { max: MAX_PICKER_TRANSCRIPTS }))
+          return
+        }
+        next.set(job.id, job)
+        setSelected(next)
+      }
+
+      function clearSelection() {
+        if (busyRef.current) return
+        setSelected(new Map())
+        setError('')
+        setNotice('')
+      }
+
+      function cancelExport() {
+        const controller = abortRef.current
+        if (!controller) return
+        try { controller.abort() } catch { /* already aborted */ }
+      }
+
+      async function addSelected() {
+        if (busyRef.current || selected.size === 0) return
+        busyRef.current = true
+        setBusy(true)
+        setError('')
+        setNotice('')
+        setProgress(null)
+        const controller = new AbortController()
+        abortRef.current = controller
+        try {
+          const result = await addTranscriptsToDraft({
+            ctx: appCtx,
+            sessionId,
+            lang,
+            records: Array.from(selected.values()),
+            signal: controller.signal,
+            onProgress: value => { if (mountedRef.current) setProgress(value) },
+          })
+          if (!mountedRef.current) return
+          try { if (result.input && typeof result.input.focus === 'function') result.input.focus() } catch { /* focus is best-effort */ }
+          try {
+            if (result.input && typeof result.input.notify === 'function') {
+              result.input.notify('info', fmt(t, 'pickerAdded', { count: result.drafts.length }))
+            }
+          } catch { /* notice is best-effort */ }
+          busyRef.current = false
+          if (abortRef.current === controller) abortRef.current = null
+          store.close()
+        } catch (cause) {
+          if (!mountedRef.current) return
+          setBusy(false)
+          busyRef.current = false
+          setProgress(null)
+          if (cause && cause.code === 'PICKER_CANCELLED') {
+            setNotice(t('pickerCancelled'))
+          } else {
+            setError(pickerExportErrorText(cause, t))
+          }
+        } finally {
+          if (abortRef.current === controller) abortRef.current = null
+        }
+      }
+
+      function renderRow(job) {
+        const checked = selected.has(job.id)
+        const excerpt = typeof job.excerpt === 'string' ? job.excerpt.replace(/\s+/g, ' ').trim() : ''
+        const meta = transcriptMeta(job, t, lang)
+        const name = typeof job.fileName === 'string' && job.fileName ? job.fileName : t('pickerThisRecord')
+        return h('label', { key: job.id, className: `vtp-row${checked ? ' is-selected' : ''}` },
+          h('input', {
+            type: 'checkbox', checked, disabled: busy,
+            'aria-label': fmt(t, 'pickerSelect', { name }),
+            onChange: () => toggle(job),
+          }),
+          h('span', { className: 'vtp-row-copy' },
+            h('span', { className: 'vtp-name' }, name),
+            excerpt ? h('span', { className: 'vtp-excerpt' }, excerpt) : null,
+            meta.length > 0 ? h('span', { className: 'vtp-meta' },
+              meta.map((item, index) => h('span', { key: index, className: 'vtp-chip' }, item))) : null,
+          ))
+      }
+
+      let content
+      if (loading && jobs.length === 0) {
+        content = h('div', { className: 'vtp-center', role: 'status' },
+          h(Spinner, { size: 22 }),
+          h('p', null, t('pickerLoading')))
+      } else if (loadError && jobs.length === 0) {
+        content = h('div', { className: 'vtp-center' },
+          h('span', { className: 'vtp-center-icon' }, h(AlertIcon, { size: 22 })),
+          h('h3', null, t('pickerLoadFailed')),
+          h('p', null, pickerLoadErrorText(loadError, t)),
+          h('p', null, t('pickerLoadFailedHint')),
+          h('button', { type: 'button', className: 'vt-btn is-sm', onClick: reload },
+            h(RefreshIcon, { size: 13 }), t('retry')))
+      } else if (jobs.length === 0) {
+        content = h('div', { className: 'vtp-center' },
+          h('span', { className: 'vtp-center-icon' }, h(DocIcon, { size: 22 })),
+          h('h3', null, t('pickerEmptyTitle')),
+          h('p', null, t('pickerEmptyHint')))
+      } else if (visible.length === 0) {
+        content = h('div', { className: 'vtp-center' },
+          h('span', { className: 'vtp-center-icon' }, h(DocIcon, { size: 22 })),
+          h('h3', null, t('pickerSearchEmptyTitle')),
+          h('p', null, t('pickerSearchEmptyHint')),
+          h('button', { type: 'button', className: 'vt-btn is-sm', onClick: () => setQuery('') }, t('pickerClearSearch')))
+      } else {
+        content = h('div', { className: 'vtp-list', role: 'group', 'aria-label': t('pickerListLabel') },
+          visible.map(renderRow))
+      }
+
+      const loadAlert = loadError && jobs.length > 0
+        ? h('div', { className: 'vtp-alert', role: 'alert' },
+          h('span', { className: 'vtp-alert-icon' }, h(AlertIcon, { size: 14 })),
+          h('div', { className: 'vtp-alert-copy' },
+            h('span', null, pickerLoadErrorText(loadError, t)),
+            h('button', { type: 'button', className: 'vt-btn is-sm', onClick: reload }, t('retry'))))
+        : null
+      const actionAlert = error
+        ? h('div', { className: 'vtp-alert', role: 'alert' },
+          h('span', { className: 'vtp-alert-icon' }, h(AlertIcon, { size: 14 })),
+          h('div', { className: 'vtp-alert-copy' }, h('span', null, error)))
+        : null
+      const busyLabel = progress
+        ? fmt(t, 'pickerProgress', { current: progress.current, total: progress.total, name: progress.name || '' })
+        : t('pickerConfirming')
+
+      return h('div', { className: 'vtp-backdrop', onMouseDown: onBackdrop },
+        h('style', null, CSS),
+        h('section', {
+          ref: dialogRef, className: 'vtp-dialog', role: 'dialog', 'aria-modal': 'true',
+          'aria-labelledby': 'vtp-title', 'aria-describedby': 'vtp-subtitle', tabIndex: -1,
+          'aria-busy': busy ? 'true' : undefined,
+        },
+        h('header', { className: 'vtp-head' },
+          h('div', { className: 'vtp-heading' },
+            h('h2', { id: 'vtp-title' }, t('pickerTitle')),
+            h('p', { id: 'vtp-subtitle' }, t('pickerSubtitle'))),
+          h('button', { type: 'button', className: 'vtp-close', 'aria-label': t('pickerClose'), onClick: close, disabled: busy },
+            h(XIcon, { size: 16 }))),
+        h('div', { className: 'vtp-body' },
+          h('div', { className: 'vtp-toolbar' },
+            h('input', {
+              className: 'vtp-search', type: 'search', value: query,
+              placeholder: t('pickerSearchPlaceholder'), 'aria-label': t('pickerSearchPlaceholder'),
+              'data-vt-picker-autofocus': 'true', autoFocus: true, disabled: busy,
+              onChange: event => setQuery(event.target.value),
+            }),
+            h('button', { type: 'button', className: 'vt-btn is-sm', onClick: reload, disabled: busy || loading, title: t('pickerRefresh') },
+              h(RefreshIcon, { size: 13 }), t(loading ? 'pickerRefreshing' : 'pickerRefresh')),
+            selectedCount > 0
+              ? h('button', { type: 'button', className: 'vt-btn is-sm', onClick: clearSelection, disabled: busy }, t('pickerClearSelection'))
+              : null),
+          loadAlert,
+          actionAlert,
+          h('div', { className: 'vtp-scroll' }, content)),
+        h('footer', { className: 'vtp-foot' },
+          h('div', { className: 'vtp-foot-copy' },
+            h('span', { className: 'vtp-count' }, fmt(t, 'pickerSelectedCount', { count: selectedCount, max: MAX_PICKER_TRANSCRIPTS })),
+            busy || notice
+              ? h('span', { className: 'vtp-hint', role: 'status' }, busy ? busyLabel : notice)
+              : null),
+          h('div', { className: 'vtp-actions' },
+            h('button', { type: 'button', className: 'vt-btn', onClick: busy ? cancelExport : close }, busy ? t('pickerCancelExport') : t('cancel')),
+            h('button', { type: 'button', className: 'vt-btn is-primary', disabled: busy || selectedCount === 0, onClick: addSelected },
+              busy ? t('pickerConfirming') : t('pickerConfirm'))))))
     }
 
     function CopyButton({ label, copiedLabel, state, onClick, disabled, className }) {
@@ -3113,6 +3896,7 @@ window.__ModuleLoader__.load({
         const translate = ctx.locale.bind(NS)
         const getLang = () => String(ctx.locale.getLocale().active || '').toLowerCase().startsWith('zh') ? 'zh' : 'en'
         const Page = makePage((key) => translate(key), getLang)
+        const picker = createTranscriptPickerStore()
         function PageWithLocale() {
           const [, force] = React.useReducer(value => value + 1, 0)
           useEffect(() => ctx.locale.subscribe(() => force()), [])
@@ -3125,6 +3909,28 @@ window.__ModuleLoader__.load({
           name: 'sidebar.panellist', id: PANEL_ID, order: 6,
           label: () => translate('panel'),
         }, PanelIcon))
+        ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+          name: 'shell.overlay', id: 'video-to-text-transcript-picker', order: 120,
+        }, function VideoToTextTranscriptPickerOverlay() {
+          return h(TranscriptPickerOverlay, { appCtx: ctx, store: picker })
+        }))
+        ctx.inject(['commandUi', 'sessions', 'conversation'], scope => {
+          const commandUi = scope.get('commandUi')
+          const sessions = scope.get('sessions')
+          const conversation = scope.get('conversation')
+          if (!commandUi || !sessions || !conversation) return
+          const available = session => {
+            try { return !pickerTargetBlocker(sessions, conversation, session && session.sessionId) } catch { return false }
+          }
+          scope.effect(() => commandUi.register({
+            name: 'video-to-text',
+            label: () => translate('commandLabel'),
+            description: () => translate('commandDescription'),
+            icon: PanelIcon,
+            available,
+            ui: { kind: 'action', run: session => { picker.open(session.sessionId) } },
+          }), 'video-to-text: add transcript picker to the + menu')
+        })
       },
     }
   },

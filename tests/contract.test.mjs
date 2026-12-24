@@ -17,6 +17,8 @@ test('manifest describes a left-sidebar client plugin with display resources', (
   assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
   assert.equal(pkg.dsh.client.platform, 'web')
   assert.equal(pkg.dsh.client.immediately, true)
+  assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-conversation'))
+  assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-commands'))
   for (const exported of ['./index.js', './client.js', './locale/*.json', './icon.svg', './cordis.patch.yml']) {
     assert.ok(pkg.exports[exported] || pkg.exports['./icon'] || exported.includes('locale'), exported)
   }
@@ -107,7 +109,7 @@ test('required runtime files and Python/Node worker paths exist', () => {
 })
 
 test('manifest exposes the URL intake runtime and cleaning modules', () => {
-  assert.equal(pkg.version, '1.6.0')
+  assert.equal(pkg.version, '1.7.0')
   assert.match(pkg.description, /subtitles/i)
   assert.match(pkg.description, /glossary/i)
   assert.ok(pkg.files.includes('requirements-url.txt'))
@@ -116,4 +118,5 @@ test('manifest exposes the URL intake runtime and cleaning modules', () => {
   assert.match(pkg.scripts.test, /tests\/cleaning\.test\.mjs/)
   assert.match(pkg.scripts.test, /tests\/diarization\.test\.mjs/)
   assert.match(pkg.scripts.test, /tests\/ai-proofread\.test\.mjs/)
+  assert.match(pkg.scripts.test, /tests\/transcript-picker\.test\.mjs/)
 })
