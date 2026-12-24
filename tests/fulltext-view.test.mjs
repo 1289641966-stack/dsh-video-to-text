@@ -147,7 +147,7 @@ test('speaker column and clipboard both use the speaker label in English', () =>
   assert.equal(clipboardText(job, key => STRINGS.en[key] ?? key, 'speech', 'en'), 'speaker 1: Hello.\nspeaker 2: Hi.')
 })
 
-test('each speaker keeps a stable color tone in the full transcript and timeline', () => {
+test('each speaker keeps a stable color tone in every transcript label', () => {
   const items = [
     { start: 1, end: 3, speaker: 1, text: '第一句。' },
     { start: 4, end: 6, speaker: 2, text: '第二句。' },
@@ -160,21 +160,47 @@ test('each speaker keeps a stable color tone in the full transcript and timeline
     .filter(node => hasClass(node, 'vt-paragraph-speaker'))
   assert.deepEqual(fullLabels.map(speakerTone), [1, 2, 3, 1, 1])
 
-  const timelineLabels = nodes(ResultView({ ...viewProps, job, tab: 'timeline' }))
-    .filter(node => hasClass(node, 'vt-speaker-label'))
-  assert.deepEqual(timelineLabels.map(speakerTone), [1, 2, 3, 1, 1])
+  const legacyTimeline = ResultView({ ...viewProps, job, tab: 'timeline' })
+  const legacyLabels = nodes(legacyTimeline).filter(node => hasClass(node, 'vt-paragraph-speaker'))
+  assert.deepEqual(legacyLabels.map(speakerTone), [1, 2, 3, 1, 1])
+  assert.equal(textOf(legacyTimeline), textOf(ResultView({ ...viewProps, job, tab: 'all' })))
 })
 
-test('speaker labels use eight distinct theme-derived hues for their boxes', () => {
-  const palette = [...CSS.matchAll(/\.vt-root \.vt-speaker-tone-(\d+) \{ --vt-speaker-hue:(\d+)deg; \}/g)]
+test('speaker labels use eight distinct, readable solid box colors', () => {
+  const palette = [...CSS.matchAll(/\.vt-root \.vt-speaker-tone-(\d+) \{ --vt-speaker-bg:(#[0-9a-f]{6}); --vt-speaker-fg:(#[0-9a-f]{6}); \}/g)]
   assert.deepEqual(palette.map(match => Number(match[1])), [1, 2, 3, 4, 5, 6, 7, 8])
   assert.equal(new Set(palette.map(match => match[2])).size, 8)
-
-  for (const selector of ['.vt-paragraph-speaker', '.vt-speaker-label']) {
-    const rule = CSS.split('\n').find(line => line.startsWith(`${selector} {`))
-    assert.ok(rule, `missing style for ${selector}`)
-    assert.match(rule, /background:color-mix\(in srgb,var\(--dsw-alias-brand-primary\) 16%/)
-    assert.match(rule, /color:color-mix\(in srgb,var\(--dsw-alias-brand-primary\) 42%/)
-    assert.match(rule, /filter:hue-rotate\(var\(--vt-speaker-hue,0deg\)\)/)
+  const luminance = color => {
+    const channels = color.slice(1).match(/../g).map(hex => parseInt(hex, 16) / 255)
+      .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
   }
+  for (const [, , background, foreground] of palette) {
+    const contrast = (Math.max(luminance(background), luminance(foreground)) + 0.05) /
+      (Math.min(luminance(background), luminance(foreground)) + 0.05)
+    assert.ok(contrast >= 4.5, `${background} with ${foreground} has contrast ${contrast.toFixed(2)}`)
+  }
+
+  const rule = CSS.split('\n').find(line => line.startsWith('.vt-paragraph-speaker {'))
+  assert.ok(rule, 'missing style for .vt-paragraph-speaker')
+  assert.match(rule, /background:var\(--vt-speaker-bg\)/)
+  assert.match(rule, /color:var\(--vt-speaker-fg\)/)
+  assert.match(rule, /border:1px solid var\(--vt-speaker-bg\)/)
+  assert.doesNotMatch(rule, /filter:|hue-rotate/)
+})
+
+test('transcript views contain no timeline tab or per-item times', () => {
+  const job = makeJob([
+    { start: 1, end: 3, speaker: 1, text: '第一句。' },
+    { start: 4, end: 6, speaker: 2, text: '第二句。' },
+  ])
+  job.ocr = { enabled: true, blocks: [{ start: 7, end: 9, text: '画面中的文字' }] }
+  for (const tab of ['all', 'ocr', 'timeline']) {
+    const result = ResultView({ ...viewProps, job, tab })
+    const text = textOf(result)
+    assert.doesNotMatch(text, /\b00:0[1-9]\b/)
+    assert.doesNotMatch(text, /逐句时间轴|Timeline/)
+    assert.equal(nodes(result).filter(node => hasClass(node, 'vt-cue-time') || hasClass(node, 'vt-ocr-time')).length, 0)
+  }
+  assert.match(textOf(ResultView({ ...viewProps, job, tab: 'all' })), /画面中的文字/)
 })

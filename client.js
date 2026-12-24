@@ -27,7 +27,7 @@ window.__ModuleLoader__.load({
       diarizeSpeakers: 0, ocrIntervalSeconds: 8, terms: '',
     }
     const AUDIO_EXTENSIONS = new Set(['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'wma'])
-    const TABS = ['all', 'timeline', 'ocr']
+    const TABS = ['all', 'ocr']
     const SPEAKER_TONE_COUNT = 8
     const ACCEPT = '.mp4,.m4v,.mov,.mkv,.webm,.avi,.wmv,.flv,.mpg,.mpeg,.ts,.mts,.m2ts,.3gp,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.wma,video/*,audio/*'
     const MAX_PICKER_TRANSCRIPTS = 10
@@ -53,7 +53,6 @@ window.__ModuleLoader__.load({
         deleting: '删除中…',
         dismiss: '关闭提示',
         'tab.all': '全文',
-        'tab.timeline': '逐句时间轴',
         'tab.ocr': '画面文字',
         'lang.auto': '自动检测',
         'lang.zh': '中文',
@@ -227,8 +226,7 @@ window.__ModuleLoader__.load({
         resultOcrDisabled: '本次转写未启用画面文字识别。',
         resultOcrNoVideo: '这个文件没有画面，本次只转写了语音。',
         resultOcrFailed: '画面文字识别未完成。',
-        resultSpeechHint: '按语音停顿整理成段；时间保留在逐句时间轴中。',
-        resultTimelineHint: '时间来自语音停顿；句内时间按文字长度估算。',
+        resultSpeechHint: '按语音停顿整理成段；转录只显示文字内容。',
         resultOcrHint: '仅展示画面文字发生变化的片段；相似画面已跳过。',
         resultOcrAdjusted: '视频较长，抽帧间隔已自动调整为 {n} 秒。',
         resultWarnings: '处理提示',
@@ -405,7 +403,6 @@ window.__ModuleLoader__.load({
         deleting: 'Deleting…',
         dismiss: 'Dismiss message',
         'tab.all': 'Full text',
-        'tab.timeline': 'Timeline',
         'tab.ocr': 'On-screen text',
         'lang.auto': 'Auto detect',
         'lang.zh': 'Chinese',
@@ -579,8 +576,7 @@ window.__ModuleLoader__.load({
         resultOcrDisabled: 'On-screen text recognition was off for this transcription.',
         resultOcrNoVideo: 'This file has no picture; only speech was transcribed.',
         resultOcrFailed: 'On-screen text recognition did not finish.',
-        resultSpeechHint: 'Grouped into paragraphs at speech pauses; timestamps remain in the timeline view.',
-        resultTimelineHint: 'Times come from speech pauses; times within a segment are estimated from text length.',
+        resultSpeechHint: 'Grouped into paragraphs at speech pauses; the transcript text contains no timestamps.',
         resultOcrHint: 'Only blocks where on-screen text changed are shown; similar frames are skipped.',
         resultOcrAdjusted: 'This video is long, so the frame interval was adjusted to {n} seconds.',
         resultWarnings: 'Processing notes',
@@ -928,8 +924,7 @@ window.__ModuleLoader__.load({
 .vt-partial { margin-top:17px; padding-top:15px; border-top:1px solid var(--dsw-alias-border-l1); }
 .vt-partial h3 { margin:0 0 8px; color:var(--dsw-alias-label-secondary); font-size:11.5px; line-height:19px; font-weight:650; letter-spacing:.02em; }
 .vt-partial-list { display:flex; flex-direction:column; gap:7px; }
-.vt-partial-row { display:grid; grid-template-columns:48px minmax(0,1fr); align-items:start; gap:9px; color:var(--dsw-alias-label-primary); font-size:12.5px; line-height:1.7; }
-.vt-partial-time { color:var(--dsw-alias-brand-primary); font-size:11px; line-height:22px; font-variant-numeric:tabular-nums; }
+.vt-partial-row { min-width:0; color:var(--dsw-alias-label-primary); font-size:12.5px; line-height:1.7; }
 .vt-partial-text { overflow-wrap:anywhere; }
 .vt-running-note { margin:0; display:flex; align-items:flex-start; gap:6px; color:var(--dsw-alias-label-secondary); font-size:11.5px; line-height:1.7; }
 .vt-running-note svg { flex:none; margin-top:3px; }
@@ -976,27 +971,20 @@ window.__ModuleLoader__.load({
 .vt-paragraph { margin:0; padding:9px 0; }
 .vt-paragraph.has-speaker { display:grid; grid-template-columns:88px minmax(0,1fr); column-gap:15px; align-items:start; }
 .vt-paragraph:first-of-type { padding-top:0; }
-.vt-root .vt-speaker-tone-1 { --vt-speaker-hue:0deg; }
-.vt-root .vt-speaker-tone-2 { --vt-speaker-hue:65deg; }
-.vt-root .vt-speaker-tone-3 { --vt-speaker-hue:115deg; }
-.vt-root .vt-speaker-tone-4 { --vt-speaker-hue:160deg; }
-.vt-root .vt-speaker-tone-5 { --vt-speaker-hue:205deg; }
-.vt-root .vt-speaker-tone-6 { --vt-speaker-hue:250deg; }
-.vt-root .vt-speaker-tone-7 { --vt-speaker-hue:295deg; }
-.vt-root .vt-speaker-tone-8 { --vt-speaker-hue:330deg; }
-.vt-paragraph-speaker { justify-self:start; display:inline-flex; align-items:center; min-height:25px; padding:2px 9px 2px 8px; border-left:3px solid var(--dsw-alias-brand-primary); border-radius:0 6px 6px 0; background:color-mix(in srgb,var(--dsw-alias-brand-primary) 16%,var(--dsw-alias-bg-layer-2)); color:color-mix(in srgb,var(--dsw-alias-brand-primary) 42%,var(--dsw-alias-label-primary)); font-size:11.5px; line-height:19px; font-weight:700; letter-spacing:.01em; white-space:nowrap; filter:hue-rotate(var(--vt-speaker-hue,0deg)); }
+.vt-root .vt-speaker-tone-1 { --vt-speaker-bg:#b91c1c; --vt-speaker-fg:#ffffff; }
+.vt-root .vt-speaker-tone-2 { --vt-speaker-bg:#b45309; --vt-speaker-fg:#ffffff; }
+.vt-root .vt-speaker-tone-3 { --vt-speaker-bg:#4d7c0f; --vt-speaker-fg:#ffffff; }
+.vt-root .vt-speaker-tone-4 { --vt-speaker-bg:#15803d; --vt-speaker-fg:#ffffff; }
+.vt-root .vt-speaker-tone-5 { --vt-speaker-bg:#1d4ed8; --vt-speaker-fg:#ffffff; }
+.vt-root .vt-speaker-tone-6 { --vt-speaker-bg:#6d28d9; --vt-speaker-fg:#ffffff; }
+.vt-root .vt-speaker-tone-7 { --vt-speaker-bg:#a21caf; --vt-speaker-fg:#ffffff; }
+.vt-root .vt-speaker-tone-8 { --vt-speaker-bg:#be185d; --vt-speaker-fg:#ffffff; }
+.vt-paragraph-speaker { justify-self:start; display:inline-flex; align-items:center; justify-content:center; min-width:70px; min-height:25px; padding:2px 10px; border:1px solid var(--vt-speaker-bg); border-radius:6px; background:var(--vt-speaker-bg); color:var(--vt-speaker-fg); font-size:11.5px; line-height:19px; font-weight:700; letter-spacing:.01em; white-space:nowrap; }
 .vt-paragraph-text { margin:0; color:var(--dsw-alias-label-primary); font-size:15px; line-height:1.9; white-space:pre-wrap; overflow-wrap:anywhere; }
-.vt-speaker-label { display:inline-block; margin-right:3px; padding:1px 7px; border-radius:5px; background:color-mix(in srgb,var(--dsw-alias-brand-primary) 16%,var(--dsw-alias-bg-layer-2)); color:color-mix(in srgb,var(--dsw-alias-brand-primary) 42%,var(--dsw-alias-label-primary)); font-size:11.5px; font-weight:700; line-height:1.55; white-space:nowrap; vertical-align:baseline; filter:hue-rotate(var(--vt-speaker-hue,0deg)); }
 .vt-ocr-list { display:flex; flex-direction:column; gap:0; }
 .vt-ocr-item { padding:14px 0; border-top:1px dashed var(--dsw-alias-border-l1); }
 .vt-ocr-item:first-child { padding-top:0; border-top:0; }
-.vt-ocr-time { display:inline-flex; align-items:center; gap:5px; margin:0 0 5px; color:var(--dsw-alias-brand-primary); font-size:11px; line-height:18px; font-weight:600; font-variant-numeric:tabular-nums; }
 .vt-ocr-text { margin:0; color:var(--dsw-alias-label-primary); font-size:14px; line-height:1.8; white-space:pre-wrap; overflow-wrap:anywhere; }
-.vt-cue-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; }
-.vt-cue { display:grid; grid-template-columns:92px minmax(0,1fr); gap:12px; padding:11px 0; border-top:1px solid var(--dsw-alias-border-l1); }
-.vt-cue:first-child { padding-top:0; border-top:0; }
-.vt-cue-time { padding-top:3px; color:var(--dsw-alias-brand-primary); font-size:11px; line-height:18px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.vt-cue-text { margin:0; color:var(--dsw-alias-label-primary); font-size:14px; line-height:1.8; overflow-wrap:anywhere; }
 .vt-empty { padding:14px 2px 5px; color:var(--dsw-alias-label-secondary); font-size:12.5px; line-height:1.8; }
 .vt-warning-list { margin:0; padding-left:18px; }
 .vt-warning-list li { margin:0; }
@@ -1046,8 +1034,6 @@ window.__ModuleLoader__.load({
   .vt-paragraph.has-speaker { grid-template-columns:74px minmax(0,1fr); column-gap:10px; }
   .vt-paragraph-speaker { min-height:24px; padding:2px 7px 2px 6px; font-size:11px; }
   .vt-paragraph-text { font-size:14.5px; line-height:1.85; }
-  .vt-cue { grid-template-columns:76px minmax(0,1fr); gap:9px; }
-  .vt-cue-text { font-size:13.5px; }
   .vt-ocr-text { font-size:13.5px; }
   .vt-doc-heading .vt-btn { margin-left:0; }
 }
@@ -1057,7 +1043,6 @@ window.__ModuleLoader__.load({
   .vt-hero-copy { font-size:13px; }
   .vt-drop-title { font-size:14px; }
   .vt-feature-grid, .vt-layout:not(.no-history) .vt-feature-grid { grid-template-columns:minmax(0,1fr); }
-  .vt-cue { grid-template-columns:68px minmax(0,1fr); }
 }
 @media (prefers-reduced-motion:reduce) {
   .vt-root *, .vt-root *::before, .vt-root *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
@@ -1388,13 +1373,6 @@ window.__ModuleLoader__.load({
         h('rect', { key: 'a', x: 3.5, y: 5, width: 17, height: 14, rx: 3 }),
         h('path', { key: 'b', d: 'M8 5v14M16 5v14M3.5 9.5H8M3.5 14.5H8M16 9.5h4.5M16 14.5h4.5' }),
       ], undefined, 1.65)
-    }
-
-    function ClockIcon({ size = 12 }) {
-      return iconBase(size, [
-        h('circle', { key: 'a', cx: 12, cy: 12, r: 8.8 }),
-        h('path', { key: 'b', d: 'M12 7.3v5l3.1 1.8' }),
-      ], undefined, 1.8)
     }
 
     function formatClock(value) {
@@ -2824,7 +2802,6 @@ window.__ModuleLoader__.load({
         h('h3', null, `${t('runningSegments')} · ${(job.segments || []).length}`),
         h('div', { className: 'vt-partial-list', 'aria-live': 'polite' },
           segments.map((segment, index) => h('div', { key: segment.index ?? `${index}-${segment.start}`, className: 'vt-partial-row' },
-            h('span', { className: 'vt-partial-time' }, formatClock(segment.start)),
             h('span', { className: 'vt-partial-text' }, segment.text))))) : null
 
       const cancelBanner = cancelError ? h('div', { className: 'vt-banner', role: 'alert', style: { marginTop: 14 } },
@@ -2879,9 +2856,9 @@ window.__ModuleLoader__.load({
       const stats = job.stats || {}
       const tabs = [
         { id: 'all', label: t('tab.all') },
-        { id: 'timeline', label: t('tab.timeline'), count: cues.length },
         { id: 'ocr', label: t('tab.ocr'), count: blocks.length },
       ]
+      const viewTab = tab === 'ocr' ? 'ocr' : 'all'
       const copyButtonState = copyState && copyState.scope === 'all' ? copyState.status : null
       const exportBase = `${API}/jobs/${job.id}/export?format=`
       const exportLang = lang === 'en' ? 'en' : 'zh'
@@ -2894,9 +2871,6 @@ window.__ModuleLoader__.load({
       const speechTitle = dialogue ? t('resultDialogueTitle') : t('resultSpeechTitle')
       const speechHint = dialogue ? t('resultDialogueHint') : t('resultSpeechHint')
       const copySpeechLabel = dialogue ? t('resultCopyDialogue') : t('resultCopySpeech')
-      const speakerPrefix = number => !dialogue || number === undefined || number === null
-        ? null
-        : h('span', { className: `vt-speaker-label${speakerToneClass(number)}` }, `${fmt(t, 'speakerLabel', { n: number })}: `)
       const ai = job.aiCorrection || null
       const aiBusy = ai?.status === 'processing'
       const aiApplied = Boolean(ai?.applied)
@@ -2994,15 +2968,15 @@ window.__ModuleLoader__.load({
         h('div', { className: 'vt-tabs', role: 'tablist', 'aria-label': t('pageTitle') },
           tabs.map((item, index) => h('button', {
             key: item.id, ref: element => { tabRefs.current[index] = element }, type: 'button', role: 'tab',
-            'aria-selected': tab === item.id,
-            tabIndex: tab === item.id ? 0 : -1, className: `vt-tab ${tab === item.id ? 'is-active' : ''}`.trim(),
+            'aria-selected': viewTab === item.id,
+            tabIndex: viewTab === item.id ? 0 : -1, className: `vt-tab ${viewTab === item.id ? 'is-active' : ''}`.trim(),
             onClick: () => onTab(item.id), onKeyDown: event => onTabKeyDown(event, index),
           }, h('span', null, item.label), item.count !== undefined ? h('span', { className: 'vt-tab-count' }, String(item.count)) : null))),
         h('section', {
           className: 'vt-card vt-doc-card', role: 'tabpanel',
-          'aria-label': (tabs.find(item => item.id === tab) || tabs[0]).label, tabIndex: 0,
+          'aria-label': (tabs.find(item => item.id === viewTab) || tabs[0]).label, tabIndex: 0,
         },
-        tab === 'all' ? h(React.Fragment, null,
+        viewTab === 'all' ? h(React.Fragment, null,
           h('div', { className: 'vt-doc-section' },
             h('div', { className: 'vt-doc-heading' },
               h('span', { className: 'vt-doc-heading-icon' }, h(WaveIcon, { size: 16 })),
@@ -3034,18 +3008,7 @@ window.__ModuleLoader__.load({
               }) : null),
             renderOcrContent(job, blocks, t)))
         : null,
-        tab === 'timeline' ? h(React.Fragment, null,
-          h('div', { className: 'vt-doc-heading' },
-            h('span', { className: 'vt-doc-heading-icon' }, h(ClockIcon, { size: 16 })),
-            h('h3', null, `${speechTitle} · ${cues.length}`)),
-          h('p', { className: 'vt-hint' }, t('resultTimelineHint')),
-          cues.length > 0 ? h('ol', { className: 'vt-cue-list' },
-            cues.map((cue, index) => h('li', { key: index, className: 'vt-cue' },
-              h('span', { className: 'vt-cue-time' }, `${formatClock(cue.start)} – ${formatClock(cue.end)}`),
-              h('p', { className: 'vt-cue-text' }, speakerPrefix(cue.speaker), cue.text))))
-            : h('p', { className: 'vt-empty' }, t('resultSpeechEmpty')))
-        : null,
-        tab === 'ocr' ? h(React.Fragment, null,
+        viewTab === 'ocr' ? h(React.Fragment, null,
           h('div', { className: 'vt-doc-heading' },
             h('span', { className: 'vt-doc-heading-icon' }, h(ScanIcon, { size: 16 })),
             h('h3', null, `${t('resultScreenTitle')} · ${blocks.length}`),
@@ -3069,7 +3032,6 @@ window.__ModuleLoader__.load({
         h('p', { className: 'vt-hint' }, t('resultOcrHint')),
         h('div', { className: 'vt-ocr-list' },
           blocks.map((block, index) => h('div', { key: index, className: 'vt-ocr-item' },
-            h('p', { className: 'vt-ocr-time' }, h(ClockIcon, { size: 11 }), `${formatClock(block.start)} – ${formatClock(block.end)}`),
             h('p', { className: 'vt-ocr-text' }, block.text)))))
     }
 

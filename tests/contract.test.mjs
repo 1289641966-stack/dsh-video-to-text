@@ -55,13 +55,16 @@ test('client registers the sidebar entry and main panel using package-private su
   assert.match(client, /code === 'AI_OUTPUT_INVALID' && detail/)
 })
 
-test('client CSS uses theme tokens, not hard-coded colors', () => {
+test('client CSS uses theme tokens outside the speaker color palette', () => {
   const start = client.indexOf('const CSS = `')
   const end = client.indexOf('`\n\n    function iconBase', start)
   assert.ok(start > 0 && end > start)
   const css = client.slice(start + 'const CSS = `'.length, end)
-  assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/)
-  assert.doesNotMatch(css, /\b(?:rgb|rgba|hsl|hsla)\(/)
+  const palette = /\.vt-root \.vt-speaker-tone-\d+ \{ --vt-speaker-bg:#[0-9a-f]{6}; --vt-speaker-fg:#[0-9a-f]{6}; \}\n/g
+  assert.equal((css.match(palette) || []).length, 8)
+  const cssWithoutPalette = css.replace(palette, '')
+  assert.doesNotMatch(cssWithoutPalette, /#[0-9a-fA-F]{3,8}\b/)
+  assert.doesNotMatch(cssWithoutPalette, /\b(?:rgb|rgba|hsl|hsla)\(/)
   assert.match(css, /--dsw-alias-bg-base/)
   assert.match(css, /--dsw-alias-brand-primary/)
   assert.match(css, /--dsw-alias-state-error-primary/)
@@ -109,7 +112,7 @@ test('required runtime files and Python/Node worker paths exist', () => {
 })
 
 test('manifest exposes the URL intake runtime and cleaning modules', () => {
-  assert.equal(pkg.version, '1.7.0')
+  assert.equal(pkg.version, '1.8.0')
   assert.match(pkg.description, /subtitles/i)
   assert.match(pkg.description, /glossary/i)
   assert.ok(pkg.files.includes('requirements-url.txt'))

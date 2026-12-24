@@ -184,7 +184,7 @@ function createApplyHarness() {
 }
 
 test('manifest declares the picker command dependencies and test file', () => {
-  assert.equal(pkg.version, '1.7.0')
+  assert.equal(pkg.version, '1.8.0')
   assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-conversation'))
   assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-commands'))
   assert.match(pkg.scripts.test, /tests\/transcript-picker\.test\.mjs/)
