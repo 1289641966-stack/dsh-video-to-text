@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-video-to-text",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "private": true,
   "license": "MIT",
   "description": "Left-sidebar video-to-text workspace: concurrent local transcription jobs, Douyin, Bilibili and YouTube subtitles with local ASR fallback, optional local speaker diarization, optional DSH-model proofreading of terms and speaker labels, cleaning and glossary correction, timed segments, sampled-frame OCR, Markdown/TXT/SRT/JSON exports, and a Video to Text + menu picker that adds completed transcripts to the current chat draft.",

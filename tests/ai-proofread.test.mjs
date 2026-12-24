@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   addProofreadUsage, buildProofreadPrompt, mergeProofreadResults, parseProofreadResponse,
   runProofreadChunks, splitProofreadCues,
+  PROOFREAD_IDLE_TIMEOUT_MS, proofreadTimeoutBudgetMs,
 } from '../lib/ai_proofread.js'
 
 const baseJob = {
@@ -237,4 +238,14 @@ test('usage accumulation and note merging keep totals and remove duplicates', ()
     { cues: [{ text: 'b', speaker: 2 }], notes: ['说明'], chars: 1 },
   ])
   assert.deepEqual(merged, { cues: [{ text: 'a', speaker: 1 }, { text: 'b', speaker: 2 }], notes: ['说明', '另一条'], chars: 2 })
+})
+
+test('proofreading timeout budgets give slow reasoning room while staying bounded', () => {
+  // A 221-cue transcript is split into three batches. The former fixed
+  // nine-minute ceiling could abort it while the model was still working.
+  assert.equal(proofreadTimeoutBudgetMs(3), 24 * 60 * 1000)
+  assert.equal(proofreadTimeoutBudgetMs(5), 40 * 60 * 1000)
+  assert.equal(proofreadTimeoutBudgetMs(20), 60 * 60 * 1000)
+  assert.equal(PROOFREAD_IDLE_TIMEOUT_MS, 5 * 60 * 1000)
+  assert.ok(PROOFREAD_IDLE_TIMEOUT_MS > 3 * 60 * 1000)
 })

@@ -25,7 +25,10 @@ import {
 } from './lib/transcript.js'
 import { parseGlossary, cleanTranscriptSegments, GLOSSARY_LIMITS } from './lib/cleaning.js'
 import { normalizeSpeakerTurns, assignSpeakersToCues, buildDialogueParagraphs } from './lib/diarization.js'
-import { parseProofreadResponse, runProofreadChunks, splitProofreadCues } from './lib/ai_proofread.js'
+import {
+  parseProofreadResponse, runProofreadChunks, splitProofreadCues,
+  PROOFREAD_IDLE_TIMEOUT_MS, proofreadTimeoutBudgetMs,
+} from './lib/ai_proofread.js'
 import { trackNativeUninstall, removeOwnedPath } from './lib/uninstall.js'
 import {
   ActiveRunRegistry, listActiveJobIds, countActiveTranscriptions, withAbortableLock,
@@ -1611,8 +1614,9 @@ export function apply(ctx, config = {}) {
     return { code: 'AI_PROOFREAD_FAILED', message: String(error?.message || 'AI 校对失败。') }
   }
 
-  async function callAiProofreadOnce(prompt, { llm, provider, model, reasoningEffort, signal }) {
+  async function callAiProofreadOnce(prompt, { llm, provider, model, reasoningEffort, signal, onActivity }) {
     if (signal?.aborted) throw cancellationError()
+    onActivity?.()
     const options = {
       provider, model,
       system: prompt.system,
@@ -1627,6 +1631,7 @@ export function apply(ctx, config = {}) {
     let finish = null
     try {
       for await (const chunk of llm.stream(options)) {
+        onActivity?.()
         if (!chunk) continue
         if (chunk.type === 'text-delta') text += String(chunk.text || '')
         else if (chunk.type === 'block-end' && chunk.block?.type === 'text' && !text) text += String(chunk.block.text || '')
@@ -1653,7 +1658,7 @@ export function apply(ctx, config = {}) {
     return { parsed, usage }
   }
 
-  async function callAiProofread(job, instructions, signal, provider, model) {
+  async function callAiProofread(job, instructions, signal, provider, model, onActivity) {
     if (signal?.aborted) throw cancellationError()
     const { llm } = resolveAiModel()
     let reasoningEffort
@@ -1665,7 +1670,9 @@ export function apply(ctx, config = {}) {
       // Capability lookup is optional; the actual stream call will surface
       // an actionable error if this route cannot accept the request.
     }
-    const request = prompt => callAiProofreadOnce(prompt, { llm, provider, model, reasoningEffort, signal })
+    const request = prompt => callAiProofreadOnce(prompt, {
+      llm, provider, model, reasoningEffort, signal, onActivity,
+    })
     return runProofreadChunks(job, instructions, request)
   }
 
@@ -1708,7 +1715,7 @@ export function apply(ctx, config = {}) {
     const signal = run.controller.signal
     const startedAt = job.aiCorrection?.startedAt || nowIso()
     try {
-      const proof = await callAiProofread(job, instructions, signal, provider, model)
+      const proof = await callAiProofread(job, instructions, signal, provider, model, run.touch)
       if (signal.aborted) throw cancellationError()
       if (!job.aiOriginal) {
         job.aiOriginal = JSON.parse(JSON.stringify({
@@ -1725,11 +1732,14 @@ export function apply(ctx, config = {}) {
       job.updatedAt = nowIso()
       markDirty(job)
     } catch (error) {
-      const cancelled = signal.aborted || error?.code === 'CANCELLED'
-      const info = cancelled
-        ? { code: 'AI_PROOFREAD_CANCELLED', message: 'AI 校对已取消。' }
-        : aiErrorInfo(error)
-      if (!cancelled) logWarning('AI proofreading failed:', error?.message || error)
+      const timedOut = run.timedOut === true
+      const cancelled = !timedOut && (signal.aborted || error?.code === 'CANCELLED')
+      const info = timedOut
+        ? { code: 'AI_PROOFREAD_TIMEOUT', message: 'AI 校对等待超时，已停止，原文没有被修改。' }
+        : cancelled
+          ? { code: 'AI_PROOFREAD_CANCELLED', message: 'AI 校对已取消。' }
+          : aiErrorInfo(error)
+      if (!cancelled && !timedOut) logWarning('AI proofreading failed:', error?.message || error)
       job.aiCorrection = {
         status: cancelled ? 'cancelled' : 'failed', applied: false, provider, model, instructions, startedAt,
         ...(cancelled ? { cancelledAt: nowIso() } : { failedAt: nowIso() }), error: info,
@@ -1749,17 +1759,28 @@ export function apply(ctx, config = {}) {
     }
     job.updatedAt = nowIso()
     markDirty(job)
-    // Each planned batch gets the same three-minute allowance as the former
-    // single request. A max-tokens retry can add smaller calls, so leave the
-    // overall ceiling generous while still letting cancellation stop a stall.
+    // Long reasoning responses are normal for some models. Track streamed
+    // activity so a run is stopped only after five silent minutes or when the
+    // generous total ceiling is reached.
     const batchCount = Math.max(1, splitProofreadCues(job.cues).length)
-    const timeoutMs = Math.min(30 * 60 * 1000, Math.max(180000, batchCount * 180000))
-    const timer = setTimeout(() => { try { run.controller.abort() } catch { /* ignore */ } }, timeoutMs)
+    const totalTimeoutMs = proofreadTimeoutBudgetMs(batchCount)
+    const runStartedAt = Date.now()
+    run.lastActivityAt = runStartedAt
+    run.touch = () => { run.lastActivityAt = Date.now() }
+    const timer = setInterval(() => {
+      if (run.controller.signal.aborted) return
+      const now = Date.now()
+      const idleFor = now - run.lastActivityAt
+      if (idleFor < PROOFREAD_IDLE_TIMEOUT_MS && now - runStartedAt < totalTimeoutMs) return
+      clearInterval(timer)
+      run.timedOut = true
+      try { run.controller.abort() } catch { /* ignore */ }
+    }, 15 * 1000)
     timer.unref?.()
     run.done = runAiCorrection(job, run, { provider, model, instructions })
       .catch(error => logWarning('Unexpected AI proofreading rejection:', error?.message || error))
       .finally(async () => {
-        clearTimeout(timer)
+        clearInterval(timer)
         activeRuns.release(job.id, run)
         await saveNow(job).catch(error => logWarning('Could not save AI correction result:', error?.message || error))
       })

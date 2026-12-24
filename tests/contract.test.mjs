@@ -55,6 +55,13 @@ test('client registers the sidebar entry and main panel using package-private su
   assert.match(client, /code === 'AI_OUTPUT_INVALID' && detail/)
 })
 
+test('client distinguishes an AI proofreading timeout from a user cancellation', () => {
+  const host = fs.readFileSync(path.join(root, 'index.js'), 'utf8')
+  assert.match(host, /code: 'AI_PROOFREAD_TIMEOUT'/)
+  assert.match(client, /'error\.AI_PROOFREAD_TIMEOUT': '[^']*等待超时[^']*原文没有被修改/)
+  assert.match(client, /'error\.AI_PROOFREAD_TIMEOUT': '[^']*timed out[^']*original text was not changed/)
+})
+
 test('client CSS uses theme tokens outside the speaker color palette', () => {
   const start = client.indexOf('const CSS = `')
   const end = client.indexOf('`\n\n    function iconBase', start)
@@ -112,7 +119,7 @@ test('required runtime files and Python/Node worker paths exist', () => {
 })
 
 test('manifest exposes the URL intake runtime and cleaning modules', () => {
-  assert.equal(pkg.version, '1.8.1')
+  assert.equal(pkg.version, '1.8.2')
   assert.match(pkg.description, /subtitles/i)
   assert.match(pkg.description, /glossary/i)
   assert.ok(pkg.files.includes('requirements-url.txt'))
