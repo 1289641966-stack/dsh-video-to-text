@@ -20,7 +20,7 @@ function loadClientForTest() {
   // The factory returns only the DSH plugin surface. Add the two view helpers
   // to this in-memory copy so the actual renderer can be exercised in Node.
   const marker = '    return {\n      inject:'
-  const injection = '    globalThis.__videoToTextView = { clipboardText, ResultView, STRINGS }\n'
+  const injection = '    globalThis.__videoToTextView = { clipboardText, ResultView, STRINGS, CSS }\n'
   const index = source.lastIndexOf(marker)
   assert.ok(index > 0)
   const instrumented = source.slice(0, index) + injection + source.slice(index)
@@ -45,7 +45,7 @@ function loadClientForTest() {
   return { ...sandbox.__videoToTextView, plugin }
 }
 
-const { clipboardText, ResultView, STRINGS } = loadClientForTest()
+const { clipboardText, ResultView, STRINGS, CSS } = loadClientForTest()
 const t = key => STRINGS.zh[key] ?? key
 const viewProps = {
   t, lang: 'zh', tab: 'all', copyState: null, onCopy() {}, onTab() {},
@@ -81,6 +81,11 @@ function textOf(node) {
 
 function hasClass(node, name) {
   return String(node.props.className || '').split(/\s+/).includes(name)
+}
+
+function speakerTone(node) {
+  const tone = String(node.props.className || '').split(/\s+/).find(name => name.startsWith('vt-speaker-tone-'))
+  return tone ? Number(tone.slice('vt-speaker-tone-'.length)) : null
 }
 
 test('full transcript uses a speaker column and no timestamps for multiple speakers', () => {
@@ -140,4 +145,36 @@ test('speaker column and clipboard both use the speaker label in English', () =>
   assert.equal(STRINGS.zh.speakerLabel, 'speaker {n}')
   assert.equal(STRINGS.en.speakerLabel, 'speaker {n}')
   assert.equal(clipboardText(job, key => STRINGS.en[key] ?? key, 'speech', 'en'), 'speaker 1: Hello.\nspeaker 2: Hi.')
+})
+
+test('each speaker keeps a stable color tone in the full transcript and timeline', () => {
+  const items = [
+    { start: 1, end: 3, speaker: 1, text: '第一句。' },
+    { start: 4, end: 6, speaker: 2, text: '第二句。' },
+    { start: 7, end: 9, speaker: 3, text: '第三句。' },
+    { start: 10, end: 12, speaker: 1, text: '第四句。' },
+    { start: 13, end: 15, speaker: 9, text: '第五句。' },
+  ]
+  const job = makeJob(items, { applied: true, speakerCount: 8 })
+  const fullLabels = nodes(ResultView({ ...viewProps, job, tab: 'all' }))
+    .filter(node => hasClass(node, 'vt-paragraph-speaker'))
+  assert.deepEqual(fullLabels.map(speakerTone), [1, 2, 3, 1, 1])
+
+  const timelineLabels = nodes(ResultView({ ...viewProps, job, tab: 'timeline' }))
+    .filter(node => hasClass(node, 'vt-speaker-label'))
+  assert.deepEqual(timelineLabels.map(speakerTone), [1, 2, 3, 1, 1])
+})
+
+test('speaker labels use eight distinct theme-derived hues for their boxes', () => {
+  const palette = [...CSS.matchAll(/\.vt-root \.vt-speaker-tone-(\d+) \{ --vt-speaker-hue:(\d+)deg; \}/g)]
+  assert.deepEqual(palette.map(match => Number(match[1])), [1, 2, 3, 4, 5, 6, 7, 8])
+  assert.equal(new Set(palette.map(match => match[2])).size, 8)
+
+  for (const selector of ['.vt-paragraph-speaker', '.vt-speaker-label']) {
+    const rule = CSS.split('\n').find(line => line.startsWith(`${selector} {`))
+    assert.ok(rule, `missing style for ${selector}`)
+    assert.match(rule, /background:color-mix\(in srgb,var\(--dsw-alias-brand-primary\) 16%/)
+    assert.match(rule, /color:color-mix\(in srgb,var\(--dsw-alias-brand-primary\) 42%/)
+    assert.match(rule, /filter:hue-rotate\(var\(--vt-speaker-hue,0deg\)\)/)
+  }
 })

@@ -18,6 +18,7 @@ import math
 import os
 import re
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -429,7 +430,12 @@ def _download_one(session: Any, urls: list[str], target: Path, expected_bytes: i
                 return
         target.unlink(missing_ok=True)
 
-    temporary = target.with_name(target.name + ".part")
+    # Each worker uses its own partial file. Concurrent first-run jobs can
+    # download the same model without truncating or replacing each other's
+    # temporary bytes; the final rename is atomic.
+    fd, temporary_name = tempfile.mkstemp(prefix=target.name + ".", suffix=".part", dir=str(target.parent))
+    os.close(fd)
+    temporary = Path(temporary_name)
     errors: list[str] = []
     for url in urls:
         try:

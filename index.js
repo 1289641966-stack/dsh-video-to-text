@@ -27,6 +27,9 @@ import { parseGlossary, cleanTranscriptSegments, GLOSSARY_LIMITS } from './lib/c
 import { normalizeSpeakerTurns, assignSpeakersToCues, buildDialogueParagraphs } from './lib/diarization.js'
 import { parseProofreadResponse, runProofreadChunks, splitProofreadCues } from './lib/ai_proofread.js'
 import { trackNativeUninstall, removeOwnedPath } from './lib/uninstall.js'
+import {
+  ActiveRunRegistry, listActiveJobIds, countActiveTranscriptions, withAbortableLock,
+} from './lib/concurrency.js'
 
 export const inject = ['webServer']
 
@@ -128,7 +131,7 @@ function boundedNumber(value, fallback, min, max, { integer = false } = {}) {
   return integer ? Math.floor(bounded) : bounded
 }
 
-function resolveSettings(config) {
+export function resolveSettings(config) {
   const input = config && typeof config === 'object' ? config : {}
   const dshHome = process.env.DSH_HOME && process.env.DSH_HOME.trim()
     ? process.env.DSH_HOME.trim()
@@ -146,6 +149,7 @@ function resolveSettings(config) {
     // 0 = unlimited: keep sampling at the chosen interval for the full video.
     maxOcrFrames: boundedNumber(input.maxOcrFrames, 0, 0, 10_000_000, { integer: true }),
     historyLimit: boundedNumber(input.historyLimit, 20, 1, 200, { integer: true }),
+    maxConcurrentJobs: boundedNumber(input.maxConcurrentJobs, 2, 1, 8, { integer: true }),
     threads: boundedNumber(input.threads, 4, 1, 32, { integer: true }),
     segmentSeconds: boundedNumber(input.segmentSeconds, 30, 5, 120),
     urlProxy: typeof input.urlProxy === 'string' ? input.urlProxy.trim() : '',
@@ -553,8 +557,8 @@ export function apply(ctx, config = {}) {
   const uploadSessions = new Map()
   const saveTimers = new Map()
   const saveChains = new Map()
-  let activeJobId = null
-  let activeRun = null
+  const modelPreparationLocks = new Map()
+  const activeRuns = new ActiveRunRegistry()
   let disposed = false
   let loaded = false
   let loadPromise = null
@@ -567,6 +571,21 @@ export function apply(ctx, config = {}) {
   let pythonRuntimeSetupPromise = null
   let pythonRuntimeAutoAttempted = false
   let pythonRuntimeInstallController = null
+
+  function currentActiveJobIds() {
+    return listActiveJobIds(jobs.values(), activeRuns)
+  }
+
+  function ensureTranscriptionCapacity(request = null) {
+    const active = countActiveTranscriptions(jobs.values())
+    if (active < settings.maxConcurrentJobs) return
+    try { request?.resume() } catch { /* request may already be consumed */ }
+    throw new PluginError(
+      'BUSY',
+      `已达到同时转写上限（${settings.maxConcurrentJobs} 条）。请等待其中一个任务完成，或先取消一个正在进行的任务。`,
+      409,
+    )
+  }
 
   function jobJsonPath(jobId) {
     return path.join(jobDirectory(settings, jobId), 'job.json')
@@ -678,8 +697,7 @@ export function apply(ctx, config = {}) {
       jobs.set(job.id, job)
       await removeWorkArtifacts(job.id).catch(() => {})
     }
-    activeJobId = null
-    activeRun = null
+    activeRuns.clear()
     loaded = true
   }
 
@@ -699,7 +717,7 @@ export function apply(ctx, config = {}) {
 
   async function pruneHistory(exceptId) {
     const finished = [...jobs.values()]
-      .filter(job => job.id !== activeJobId && job.id !== exceptId && job.status !== 'processing')
+      .filter(job => job.id !== exceptId && job.status !== 'processing' && !activeRuns.has(job.id))
       .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
     let total = jobs.size
     while (total >= settings.historyLimit && finished.length > 0) {
@@ -961,10 +979,15 @@ export function apply(ctx, config = {}) {
     const summaries = [...jobs.values()]
       .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
       .map(summarizeJob)
+    const activeJobIds = currentActiveJobIds()
+    const activeTranscriptions = countActiveTranscriptions(jobs.values())
     return {
       ok: true,
       jobs: summaries,
-      activeJobId,
+      // Keep the legacy first-active ID for older clients, and expose every
+      // active run so the current UI can poll and browse jobs independently.
+      activeJobId: activeJobIds[0] || null,
+      activeJobIds,
       defaults: {
         language: 'auto',
         ocr: true,
@@ -976,6 +999,7 @@ export function apply(ctx, config = {}) {
       limits: {
         maxUploadBytes: settings.maxUploadBytes,
         historyLimit: settings.historyLimit,
+        maxConcurrentJobs: settings.maxConcurrentJobs,
         allowedExtensions: [...ALLOWED_EXTENSIONS],
         glossaryMaxChars: GLOSSARY_LIMITS.maxChars,
         glossaryMaxItems: GLOSSARY_LIMITS.maxItems,
@@ -988,7 +1012,8 @@ export function apply(ctx, config = {}) {
         modelReady: await modelsReady(),
         diarizationModelReady: await diarizationModelsReady(),
         engine: 'SenseVoiceSmall INT8 + Silero VAD + Speaker Diarization + RapidOCR + yt-dlp/OpenCC',
-        processing: activeJobId !== null,
+        processing: activeJobIds.length > 0,
+        activeTranscriptions,
         pythonReady: pythonRuntimeState.status === 'ready',
         pythonRuntime: pythonRuntimeSnapshot(),
       },
@@ -1063,31 +1088,36 @@ export function apply(ctx, config = {}) {
   async function runModelPreparation(job, workDir, signal) {
     const manifestPath = path.join(workDir, 'model-manifest.json')
     await fs.writeFile(manifestPath, JSON.stringify(staticModelManifest(settings), null, 2), 'utf8')
-    beginStage(job, 'model', 0)
-    const env = {
-      ...process.env,
-      PYTHONIOENCODING: 'utf-8',
-      PYTHONUTF8: '1',
-    }
-    const done = await runJsonLinesProcess(settings.pythonPath, modelDownloadArguments(manifestPath), {
-      signal, env, cwd: PLUGIN_DIR,
-      missingCode: 'PYTHON_MISSING',
-      missingMessage: '找不到 Python 运行环境，无法下载语音模型。',
-      onEvent(event) {
-        if (event.type === 'asset-progress' || event.type === 'asset-start' || event.type === 'asset-done') {
-          beginStage(job, 'model', Number(event.percent) || job.progress.stagePercent || 0, {
-            asset: event.name,
-            assetGot: Number(event.type === 'asset-start' ? 0 : event.got) || 0,
-            assetBytes: Number(event.bytes) || 0,
-          })
-        } else if (event.type === 'asset-verified') {
-          beginStage(job, 'model', Math.max(Number(job.progress.stagePercent) || 0, 0))
-        }
-      },
+    beginStage(job, 'model', 0, { waiting: true })
+    // Model files live in one shared directory. Only one job may download or
+    // verify them at a time; other jobs wait without blocking their own cancel.
+    await withAbortableLock(modelPreparationLocks, 'speech-models', signal, async () => {
+      beginStage(job, 'model', 0)
+      const env = {
+        ...process.env,
+        PYTHONIOENCODING: 'utf-8',
+        PYTHONUTF8: '1',
+      }
+      const done = await runJsonLinesProcess(settings.pythonPath, modelDownloadArguments(manifestPath), {
+        signal, env, cwd: PLUGIN_DIR,
+        missingCode: 'PYTHON_MISSING',
+        missingMessage: '找不到 Python 运行环境，无法下载语音模型。',
+        onEvent(event) {
+          if (event.type === 'asset-progress' || event.type === 'asset-start' || event.type === 'asset-done') {
+            beginStage(job, 'model', Number(event.percent) || job.progress.stagePercent || 0, {
+              asset: event.name,
+              assetGot: Number(event.type === 'asset-start' ? 0 : event.got) || 0,
+              assetBytes: Number(event.bytes) || 0,
+            })
+          } else if (event.type === 'asset-verified') {
+            beginStage(job, 'model', Math.max(Number(job.progress.stagePercent) || 0, 0))
+          }
+        },
+      })
+      throwIfAborted(signal)
+      if (!done || done.type !== 'done') throw new PluginError('MODEL_DOWNLOAD_FAILED', '语音模型准备没有完成。', 502)
+      beginStage(job, 'model', 100)
     })
-    throwIfAborted(signal)
-    if (!done || done.type !== 'done') throw new PluginError('MODEL_DOWNLOAD_FAILED', '语音模型准备没有完成。', 502)
-    beginStage(job, 'model', 100)
   }
 
   async function runSpeechRecognition(job, audioPath, workDir, signal) {
@@ -1348,32 +1378,35 @@ export function apply(ctx, config = {}) {
       directory: settings.diarizationModelDir,
       assets: DIARIZATION_ASSETS,
     }, null, 2), 'utf8')
-    beginStage(job, 'diarize', 0, { phase: 'model' })
-    let modelPercent = 0
-    await runJsonLinesProcess(settings.pythonPath, modelDownloadArguments(manifestPath), {
-      signal, env: pythonWorkerEnv(), cwd: PLUGIN_DIR,
-      missingCode: 'PYTHON_MISSING',
-      missingMessage: '找不到 Python 运行环境，无法准备说话人模型。',
-      onEvent(event) {
-        if (event.type === 'asset-progress' || event.type === 'asset-start' || event.type === 'asset-done') {
-          modelPercent = Math.max(modelPercent, Number(event.percent) || 0)
-          beginStage(job, 'diarize', Math.min(38, modelPercent * 0.38), {
-            phase: 'model',
-            asset: event.name,
-            assetGot: Number(event.type === 'asset-start' ? 0 : event.got) || 0,
-            assetBytes: Number(event.bytes) || 0,
-          })
-        } else if (event.type === 'asset-verified') {
-          beginStage(job, 'diarize', Math.max(Number(job.progress.stagePercent) || 0, Math.min(38, modelPercent * 0.38)), {
-            phase: 'model',
-            asset: event.name,
-            assetGot: Number(event.bytes) || 0,
-            assetBytes: Number(event.bytes) || 0,
-          })
-        }
-      },
+    beginStage(job, 'diarize', 0, { phase: 'model', waiting: true })
+    await withAbortableLock(modelPreparationLocks, 'diarization-models', signal, async () => {
+      beginStage(job, 'diarize', 0, { phase: 'model' })
+      let modelPercent = 0
+      await runJsonLinesProcess(settings.pythonPath, modelDownloadArguments(manifestPath), {
+        signal, env: pythonWorkerEnv(), cwd: PLUGIN_DIR,
+        missingCode: 'PYTHON_MISSING',
+        missingMessage: '找不到 Python 运行环境，无法准备说话人模型。',
+        onEvent(event) {
+          if (event.type === 'asset-progress' || event.type === 'asset-start' || event.type === 'asset-done') {
+            modelPercent = Math.max(modelPercent, Number(event.percent) || 0)
+            beginStage(job, 'diarize', Math.min(38, modelPercent * 0.38), {
+              phase: 'model',
+              asset: event.name,
+              assetGot: Number(event.type === 'asset-start' ? 0 : event.got) || 0,
+              assetBytes: Number(event.bytes) || 0,
+            })
+          } else if (event.type === 'asset-verified') {
+            beginStage(job, 'diarize', Math.max(Number(job.progress.stagePercent) || 0, Math.min(38, modelPercent * 0.38)), {
+              phase: 'model',
+              asset: event.name,
+              assetGot: Number(event.bytes) || 0,
+              assetBytes: Number(event.bytes) || 0,
+            })
+          }
+        },
+      })
+      throwIfAborted(signal)
     })
-    throwIfAborted(signal)
     beginStage(job, 'diarize', 40, { phase: 'process' })
     const configPath = path.join(workDir, 'diarize-config.json')
     const outputPath = path.join(workDir, 'diarize-result.json')
@@ -1709,8 +1742,7 @@ export function apply(ctx, config = {}) {
   function beginAiCorrection(job, instructions, choice = null) {
     const { provider, model } = resolveAiModel(choice)
     const run = { jobId: job.id, controller: new AbortController(), done: null }
-    activeJobId = job.id
-    activeRun = run
+    activeRuns.set(job.id, run)
     job.aiCorrection = {
       status: 'processing', applied: false, provider, model, instructions,
       startedAt: nowIso(), error: null,
@@ -1728,10 +1760,7 @@ export function apply(ctx, config = {}) {
       .catch(error => logWarning('Unexpected AI proofreading rejection:', error?.message || error))
       .finally(async () => {
         clearTimeout(timer)
-        if (activeRun === run) {
-          activeRun = null
-          activeJobId = null
-        }
+        activeRuns.release(job.id, run)
         await saveNow(job).catch(error => logWarning('Could not save AI correction result:', error?.message || error))
       })
     return run
@@ -1740,15 +1769,18 @@ export function apply(ctx, config = {}) {
   async function handleAiCorrect(request, response, job) {
     if (disposed) throw new PluginError('PLUGIN_DISPOSED', '插件已停用，请重新打开视频转写页面。', 503)
     if (job.status !== 'completed') throw new PluginError('AI_NOT_READY', '转写尚未完成，暂时不能 AI 校对。', 409)
-    if (job.aiCorrection?.status === 'processing') throw new PluginError('BUSY', 'AI 校对正在进行，请稍候。', 409)
+    if (job.aiCorrection?.status === 'processing') throw new PluginError('AI_BUSY', '这篇文稿的 AI 校对正在进行，请稍候。', 409)
     if (job.aiCorrection?.applied) throw new PluginError('AI_ALREADY_APPLIED', '这篇文稿已应用过 AI 校对，请先还原原文再试。', 409)
-    if (activeJobId) {
+    if (activeRuns.has(job.id)) {
       request.resume()
-      throw new PluginError('BUSY', '已有任务正在处理，请等待完成或先取消当前任务。', 409)
+      throw new PluginError('AI_BUSY', '这篇文稿仍在处理中，请稍候。', 409)
     }
     const body = await readJsonBody(request, 16 * 1024)
-    if (activeJobId) throw new PluginError('BUSY', '已有任务正在处理，请等待完成或先取消当前任务。', 409)
+    if (job.aiCorrection?.status === 'processing' || activeRuns.has(job.id)) {
+      throw new PluginError('AI_BUSY', '这篇文稿的 AI 校对正在进行，请稍候。', 409)
+    }
     if (job.status !== 'completed') throw new PluginError('AI_NOT_READY', '转写尚未完成，暂时不能 AI 校对。', 409)
+    if (job.aiCorrection?.applied) throw new PluginError('AI_ALREADY_APPLIED', '这篇文稿已应用过 AI 校对，请先还原原文再试。', 409)
     const instructions = normalizeAiInstructions(body && typeof body.instructions === 'string' ? body.instructions : '')
     let choice = null
     if (body && typeof body === 'object' && ('provider' in body || 'model' in body)) {
@@ -1766,7 +1798,7 @@ export function apply(ctx, config = {}) {
   async function handleAiRevert(request, response, job) {
     if (disposed) throw new PluginError('PLUGIN_DISPOSED', '插件已停用，请重新打开视频转写页面。', 503)
     request.resume()
-    if (activeJobId) throw new PluginError('BUSY', '已有任务正在处理，请等待完成或先取消当前任务。', 409)
+    if (activeRuns.has(job.id)) throw new PluginError('AI_BUSY', '这篇文稿仍在处理中，请等待完成或先取消后再还原。', 409)
     if (!job.aiOriginal || !job.aiCorrection?.applied) {
       throw new PluginError('AI_NOT_APPLIED', '这篇文稿没有可还原的 AI 校对结果。', 409)
     }
@@ -2006,10 +2038,7 @@ export function apply(ctx, config = {}) {
           logWarning('Could not start automatic AI proofreading:', error?.message || error)
         }
       }
-      if (!handedOffToAi && activeRun === run) {
-        activeRun = null
-        activeJobId = null
-      }
+      if (!handedOffToAi) activeRuns.release(job.id, run)
       await saveNow(job).catch(() => {})
     }
   }
@@ -2021,19 +2050,15 @@ export function apply(ctx, config = {}) {
       controller: new AbortController(),
       done: null,
     }
+    activeRuns.set(job.id, run)
     run.done = runPipeline(job, sourcePath, run)
-    activeRun = run
     run.done.catch(error => logWarning('Unexpected pipeline rejection:', error?.message || error))
   }
 
   async function handleUpload(request, response, url) {
     if (disposed) throw new PluginError('PLUGIN_DISPOSED', '插件已停用，请重新打开视频转写页面。', 503)
     requirePythonRuntimeReady()
-    if (activeJobId) {
-      request.resume()
-      const job = jobs.get(activeJobId)
-      throw new PluginError('BUSY', '已有转写任务正在处理，请等待完成或先取消当前任务。', 409)
-    }
+    ensureTranscriptionCapacity(request)
     const fileName = decodeHeaderName(request.headers['x-file-name'])
     const extension = extensionOf(fileName)
     if (!extension || !ALLOWED_EXTENSIONS.has(extension)) {
@@ -2069,7 +2094,6 @@ export function apply(ctx, config = {}) {
     const directory = jobDirectory(settings, job.id)
     const sourcePath = path.join(directory, `source.${extension}`)
     jobs.set(job.id, job)
-    activeJobId = job.id
     let received = 0
     let lastProgressAt = 0
 
@@ -2103,7 +2127,6 @@ export function apply(ctx, config = {}) {
       if (declared !== null && received !== declared) throw new PluginError('UPLOAD_FAILED', '上传不完整，请重试。', 400)
     } catch (error) {
       request.resume()
-      if (activeJobId === job.id) activeJobId = null
       jobs.delete(job.id)
       await removeJobDirectory(job.id)
       if (error instanceof PluginError) throw error
@@ -2130,7 +2153,6 @@ export function apply(ctx, config = {}) {
     const job = jobs.get(session.id)
     if (job && job.status === 'processing' && job.stage === 'uploading') {
       jobs.delete(session.id)
-      if (activeJobId === session.id) activeJobId = null
       await removeJobDirectory(session.id)
     }
   }
@@ -2138,13 +2160,10 @@ export function apply(ctx, config = {}) {
   async function handleCreateUploadSession(request, response) {
     if (disposed) throw new PluginError('PLUGIN_DISPOSED', '插件已停用，请重新打开视频转写页面。', 503)
     requirePythonRuntimeReady()
-    if (activeJobId) {
-      request.resume()
-      throw new PluginError('BUSY', '已有转写任务正在处理，请等待完成或先取消当前任务。', 409)
-    }
+    ensureTranscriptionCapacity(request)
     const body = await readJsonBody(request)
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new PluginError('INVALID_REQUEST', '请求内容无效。', 400)
-    if (activeJobId) throw new PluginError('BUSY', '已有转写任务正在处理，请等待完成或先取消当前任务。', 409)
+    ensureTranscriptionCapacity(request)
     if (typeof body.fileName !== 'string' || !body.fileName.trim()) throw new PluginError('INVALID_REQUEST', '缺少视频文件名。', 400)
     const fileName = sanitizeFileName(body.fileName)
     const extension = extensionOf(fileName)
@@ -2171,7 +2190,6 @@ export function apply(ctx, config = {}) {
     const directory = jobDirectory(settings, job.id)
     const sourcePath = path.join(directory, `source.${extension}`)
     jobs.set(job.id, job)
-    activeJobId = job.id
     try {
       await pruneHistory(job.id)
       await fs.mkdir(directory, { recursive: true })
@@ -2187,7 +2205,6 @@ export function apply(ctx, config = {}) {
         uploadUrl: `${API_PREFIX}/upload-sessions/${job.id}/file`,
       })
     } catch (error) {
-      if (activeJobId === job.id) activeJobId = null
       jobs.delete(job.id)
       await removeJobDirectory(job.id)
       throw error
@@ -2272,15 +2289,12 @@ export function apply(ctx, config = {}) {
   async function handleUrlJob(request, response) {
     if (disposed) throw new PluginError('PLUGIN_DISPOSED', '插件已停用，请重新打开视频转写页面。', 503)
     requirePythonRuntimeReady()
-    if (activeJobId) {
-      request.resume()
-      throw new PluginError('BUSY', '已有转写任务正在处理，请等待完成或先取消当前任务。', 409)
-    }
+    ensureTranscriptionCapacity(request)
     const body = await readJsonBody(request)
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       throw new PluginError('INVALID_REQUEST', '请求内容无效。', 400)
     }
-    if (activeJobId) throw new PluginError('BUSY', '已有转写任务正在处理，请等待完成或先取消当前任务。', 409)
+    ensureTranscriptionCapacity(request)
     const link = parseVideoLink(body.url)
     const rawOptions = body.options && typeof body.options === 'object' ? body.options : {}
     const options = permissionsForOptions({
@@ -2303,14 +2317,12 @@ export function apply(ctx, config = {}) {
     })
     const directory = jobDirectory(settings, job.id)
     jobs.set(job.id, job)
-    activeJobId = job.id
     try {
       await pruneHistory(job.id)
       await fs.mkdir(directory, { recursive: true })
       beginStage(job, 'url_resolve', 0)
       try { await saveNow(job) } catch (error) { logWarning('Initial URL job save failed:', error?.message || error) }
     } catch (error) {
-      if (activeJobId === job.id) activeJobId = null
       jobs.delete(job.id)
       await removeJobDirectory(job.id)
       throw error
@@ -2320,15 +2332,16 @@ export function apply(ctx, config = {}) {
   }
 
   async function cancelJob(job) {
-    if (activeRun && activeRun.jobId === job.id && job.aiCorrection?.status === 'processing') {
-      activeRun.controller.abort()
-      await activeRun.done.catch(() => {})
+    const run = activeRuns.get(job.id)
+    if (run && job.aiCorrection?.status === 'processing') {
+      run.controller.abort()
+      await run.done.catch(() => {})
       return job
     }
     if (job.status !== 'processing') return job
-    if (activeRun && activeRun.jobId === job.id) {
-      activeRun.controller.abort()
-      await activeRun.done
+    if (run) {
+      run.controller.abort()
+      await run.done
       return job
     }
     throw new PluginError('CANCEL_UNAVAILABLE', '当前阶段无法取消，请稍后再试。', 409)
@@ -2461,9 +2474,10 @@ export function apply(ctx, config = {}) {
       }
       if (request.method === 'DELETE') {
         request.resume()
-        if (activeJobId === job.id) throw new PluginError('BUSY', '任务正在处理，请先取消后再删除。', 409)
+        if (job.status === 'processing' || activeRuns.has(job.id)) {
+          throw new PluginError('BUSY', '任务正在处理，请先取消后再删除。', 409)
+        }
         jobs.delete(job.id)
-        if (activeJobId === job.id) activeJobId = null
         await removeJobDirectory(job.id)
         sendJson(response, 200, { ok: true })
         return
@@ -2508,18 +2522,19 @@ export function apply(ctx, config = {}) {
     for (const timer of saveTimers.values()) clearTimeout(timer)
     saveTimers.clear()
     try { pythonRuntimeInstallController?.abort() } catch { /* already aborted */ }
-    const runToStop = activeRun
-    if (runToStop) {
-      runToStop.controller.abort()
+    const runsToStop = activeRuns.values()
+    for (const run of runsToStop) {
+      try { run.controller.abort() } catch { /* already aborted */ }
     }
     for (const session of [...uploadSessions.values()]) {
       try { await cleanupUploadSession(session) } catch { /* best effort on unload */ }
     }
     const runtimeSetup = pythonRuntimeSetupPromise
+    const activeDone = () => Promise.allSettled(runsToStop.map(run => run.done).filter(Boolean))
     if (uninstalling) {
       // Native uninstall must not race a worker or pip process that is still
       // writing inside the state directory. Abort, join, flush, then delete.
-      if (runToStop?.done) await runToStop.done.catch(() => {})
+      await activeDone()
       if (runtimeSetup) await runtimeSetup.catch(() => {})
       if (loadPromise) await loadPromise.catch(() => {})
       await Promise.allSettled([...saveChains.values()])
@@ -2527,7 +2542,9 @@ export function apply(ctx, config = {}) {
       return
     }
     // Disable, reload and update keep history and model caches, but still stop work.
-    if (runToStop?.done) await Promise.race([runToStop.done.catch(() => {}), new Promise(resolve => setTimeout(resolve, 4000))])
+    if (runsToStop.length > 0) {
+      await Promise.race([activeDone(), new Promise(resolve => setTimeout(resolve, 4000))])
+    }
     if (runtimeSetup) await Promise.race([runtimeSetup.catch(() => {}), new Promise(resolve => setTimeout(resolve, 2000))])
   }, 'video-to-text: cancel work on unload and remove plugin data on native uninstall')
 }

@@ -96,7 +96,7 @@ test('Chinese and English UI dictionaries contain identical keys', () => {
 test('required runtime files and Python/Node worker paths exist', () => {
   for (const relative of [
     'index.js', 'workers/asr_worker.mjs', 'python/media_worker.py', 'python/url_worker.py',
-    'lib/transcript.js', 'lib/cleaning.js', 'lib/diarization.js', 'lib/ai_proofread.js',
+    'lib/transcript.js', 'lib/cleaning.js', 'lib/diarization.js', 'lib/ai_proofread.js', 'lib/concurrency.js',
     'workers/diarize_worker.mjs', 'scripts/setup-runtime.ps1',
     'requirements-ocr.txt', 'requirements-url.txt', 'THIRD_PARTY_NOTICES.md',
     'licenses/pyannote-segmentation-3.0-LICENSE.txt', 'licenses/3D-Speaker-LICENSE.txt',
@@ -107,7 +107,7 @@ test('required runtime files and Python/Node worker paths exist', () => {
 })
 
 test('manifest exposes the URL intake runtime and cleaning modules', () => {
-  assert.equal(pkg.version, '1.5.2')
+  assert.equal(pkg.version, '1.6.0')
   assert.match(pkg.description, /subtitles/i)
   assert.match(pkg.description, /glossary/i)
   assert.ok(pkg.files.includes('requirements-url.txt'))

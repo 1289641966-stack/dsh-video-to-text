@@ -28,6 +28,7 @@ window.__ModuleLoader__.load({
     }
     const AUDIO_EXTENSIONS = new Set(['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'wma'])
     const TABS = ['all', 'timeline', 'ocr']
+    const SPEAKER_TONE_COUNT = 8
     const ACCEPT = '.mp4,.m4v,.mov,.mkv,.webm,.avi,.wmv,.flv,.mpg,.mpeg,.ts,.mts,.m2ts,.3gp,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.wma,video/*,audio/*'
 
     const STRINGS = {
@@ -68,6 +69,8 @@ window.__ModuleLoader__.load({
         'stage.probe': '正在读取视频信息…',
         'stage.extract_audio': '正在提取音轨…',
         'stage.model': '正在准备语音模型…',
+        'stage.modelWaiting': '等待另一条任务完成共享模型准备…',
+        'stage.modelWaitingDetail': '模型准备完成后会自动继续，无需重复下载。',
         'stage.speech': '正在识别语音…',
         'stage.ocr': '正在识别画面文字…',
         'stage.finalize': '正在整理文字稿…',
@@ -88,6 +91,8 @@ window.__ModuleLoader__.load({
         'stage.downloadDone': '素材下载完成。',
         'stage.diarize': '正在区分说话人…',
         'stage.diarizeModel': '正在准备说话人模型…',
+        'stage.diarizeModelWaiting': '等待另一条任务完成说话人模型准备…',
+        'stage.diarizeModelWaitingDetail': '共享模型正在由另一条任务准备，完成后会自动继续，无需重复下载。',
         'stage.diarizeDetail': '正在本地分析声音并整理对话记录；不会识别真实姓名。',
         'stage.diarizeModelDetail': '首次使用会额外下载约 34 MB 的说话人模型（仅需一次）。',
         eyebrow: '本机处理 · 文件与链接',
@@ -106,7 +111,10 @@ window.__ModuleLoader__.load({
         pythonRuntimeRetryHint: '请确认网络可用，且本机已有 Python 3.10+ 和 pip，然后重试。',
         uploadModelReady: '语音模型已就绪，可直接开始转写。',
         uploadDropActive: '松开即可开始转写',
-        uploadBusy: '当前有任务正在处理。完成或取消后，就可以开始新的转写。',
+        uploadBusy: '已达到同时转写上限（{max} 条）。完成或取消其中一个任务后，就可以开始新的转写。',
+        uploadConcurrent: '当前有 {running}/{max} 条转写同时进行，还可以继续添加新任务。',
+        newJobBusy: '当前操作尚未完成，请稍候再开始新的转写。',
+        viewUpload: '查看上传进度',
         viewActive: '查看正在进行的任务',
         uploadProcessing: '上传完成，正在启动转写…',
         uploadStarting: '正在上传…',
@@ -272,7 +280,8 @@ window.__ModuleLoader__.load({
         'source.asr-fallback': '本地 ASR 兜底',
         'error.UNKNOWN': '操作失败，请稍后重试。',
         'error.NETWORK_ERROR': '无法连接本机转写服务，请确认 DSH 正在运行。',
-        'error.BUSY': '已有转写任务正在处理，请等待完成或先取消当前任务。',
+        'error.BUSY': '已达到同时转写上限，请等待其中一个任务完成或先取消一个正在进行的任务。',
+        'error.AI_BUSY': '这篇文稿正在处理中，请等待完成或先取消后再试。',
         'error.NOT_FOUND': '找不到这条转写记录，可能已被删除。',
         'error.INVALID_REQUEST': '请求内容无效，请重试。',
         'error.REQUEST_TOO_LARGE': '请求内容过大。',
@@ -370,6 +379,8 @@ window.__ModuleLoader__.load({
         'stage.probe': 'Reading video information…',
         'stage.extract_audio': 'Extracting the audio track…',
         'stage.model': 'Preparing the speech model…',
+        'stage.modelWaiting': 'Waiting for another task to prepare the shared model…',
+        'stage.modelWaitingDetail': 'This transcription will continue automatically when the model is ready — there is no need to download it again.',
         'stage.speech': 'Recognizing speech…',
         'stage.ocr': 'Recognizing on-screen text…',
         'stage.finalize': 'Shaping the transcript…',
@@ -390,6 +401,8 @@ window.__ModuleLoader__.load({
         'stage.downloadDone': 'Media download complete.',
         'stage.diarize': 'Separating speakers…',
         'stage.diarizeModel': 'Preparing speaker models…',
+        'stage.diarizeModelWaiting': 'Waiting for another task to prepare speaker models…',
+        'stage.diarizeModelWaitingDetail': 'Another task is preparing the shared models. This transcription will continue automatically when they are ready.',
         'stage.diarizeDetail': 'Analyzing voices locally and building a dialogue transcript; real names are not identified.',
         'stage.diarizeModelDetail': 'The first use downloads about 34 MB of local speaker models once.',
         eyebrow: 'On this device · Files & links',
@@ -408,7 +421,10 @@ window.__ModuleLoader__.load({
         pythonRuntimeRetryHint: 'Check your network and make sure Python 3.10+ with pip is available, then retry.',
         uploadModelReady: 'Speech model ready. Choose a file to start.',
         uploadDropActive: 'Release to start transcription',
-        uploadBusy: 'A transcription is already running. Finish or cancel it before starting another.',
+        uploadBusy: 'The concurrent transcription limit ({max}) has been reached. Finish or cancel one of the running tasks before starting another.',
+        uploadConcurrent: '{running} of {max} transcription slots are in use. You can add another task now.',
+        newJobBusy: 'The current action is still in progress. Please wait before starting a new transcription.',
+        viewUpload: 'View upload progress',
         viewActive: 'View the active task',
         uploadProcessing: 'Upload complete. Starting transcription…',
         uploadStarting: 'Uploading…',
@@ -574,7 +590,8 @@ window.__ModuleLoader__.load({
         'source.asr-fallback': 'local ASR fallback',
         'error.UNKNOWN': 'The operation failed. Please try again.',
         'error.NETWORK_ERROR': 'Could not reach the local transcription service. Check that DSH is running.',
-        'error.BUSY': 'A transcription is already running. Wait for it or cancel it first.',
+        'error.BUSY': 'The concurrent transcription limit has been reached. Wait for one task to finish or cancel an active task first.',
+        'error.AI_BUSY': 'This transcript is still being processed. Wait for it to finish or cancel it first.',
         'error.NOT_FOUND': 'That transcription record could not be found. It may have been deleted.',
         'error.INVALID_REQUEST': 'The request was invalid. Please try again.',
         'error.REQUEST_TOO_LARGE': 'The request is too large.',
@@ -874,9 +891,17 @@ window.__ModuleLoader__.load({
 .vt-paragraph { margin:0; padding:9px 0; }
 .vt-paragraph.has-speaker { display:grid; grid-template-columns:88px minmax(0,1fr); column-gap:15px; align-items:start; }
 .vt-paragraph:first-of-type { padding-top:0; }
-.vt-paragraph-speaker { justify-self:start; display:inline-flex; align-items:center; min-height:25px; padding:2px 9px 2px 8px; border-left:3px solid var(--dsw-alias-brand-primary); border-radius:0 6px 6px 0; background:color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,var(--dsw-alias-bg-layer-2)); color:var(--dsw-alias-brand-primary); font-size:11.5px; line-height:19px; font-weight:700; letter-spacing:.01em; white-space:nowrap; }
+.vt-root .vt-speaker-tone-1 { --vt-speaker-hue:0deg; }
+.vt-root .vt-speaker-tone-2 { --vt-speaker-hue:65deg; }
+.vt-root .vt-speaker-tone-3 { --vt-speaker-hue:115deg; }
+.vt-root .vt-speaker-tone-4 { --vt-speaker-hue:160deg; }
+.vt-root .vt-speaker-tone-5 { --vt-speaker-hue:205deg; }
+.vt-root .vt-speaker-tone-6 { --vt-speaker-hue:250deg; }
+.vt-root .vt-speaker-tone-7 { --vt-speaker-hue:295deg; }
+.vt-root .vt-speaker-tone-8 { --vt-speaker-hue:330deg; }
+.vt-paragraph-speaker { justify-self:start; display:inline-flex; align-items:center; min-height:25px; padding:2px 9px 2px 8px; border-left:3px solid var(--dsw-alias-brand-primary); border-radius:0 6px 6px 0; background:color-mix(in srgb,var(--dsw-alias-brand-primary) 16%,var(--dsw-alias-bg-layer-2)); color:color-mix(in srgb,var(--dsw-alias-brand-primary) 42%,var(--dsw-alias-label-primary)); font-size:11.5px; line-height:19px; font-weight:700; letter-spacing:.01em; white-space:nowrap; filter:hue-rotate(var(--vt-speaker-hue,0deg)); }
 .vt-paragraph-text { margin:0; color:var(--dsw-alias-label-primary); font-size:15px; line-height:1.9; white-space:pre-wrap; overflow-wrap:anywhere; }
-.vt-speaker-label { display:inline-block; margin-right:3px; padding:1px 7px; border-radius:5px; background:color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,var(--dsw-alias-bg-layer-2)); color:var(--dsw-alias-brand-primary); font-size:11.5px; font-weight:700; line-height:1.55; white-space:nowrap; vertical-align:baseline; }
+.vt-speaker-label { display:inline-block; margin-right:3px; padding:1px 7px; border-radius:5px; background:color-mix(in srgb,var(--dsw-alias-brand-primary) 16%,var(--dsw-alias-bg-layer-2)); color:color-mix(in srgb,var(--dsw-alias-brand-primary) 42%,var(--dsw-alias-label-primary)); font-size:11.5px; font-weight:700; line-height:1.55; white-space:nowrap; vertical-align:baseline; filter:hue-rotate(var(--vt-speaker-hue,0deg)); }
 .vt-ocr-list { display:flex; flex-direction:column; gap:0; }
 .vt-ocr-item { padding:14px 0; border-top:1px dashed var(--dsw-alias-border-l1); }
 .vt-ocr-item:first-child { padding-top:0; border-top:0; }
@@ -1358,6 +1383,10 @@ window.__ModuleLoader__.load({
 
     function stageDetail(job, t) {
       const progress = job?.progress || {}
+      if (progress.waiting) {
+        if (progress.stage === 'model') return t('stage.modelWaitingDetail')
+        if (progress.stage === 'diarize') return t('stage.diarizeModelWaitingDetail')
+      }
       switch (progress.stage) {
         case 'url_resolve':
           return t('stage.urlResolveDetail')
@@ -1409,6 +1438,10 @@ window.__ModuleLoader__.load({
 
     function stageLabel(job, t) {
       const stage = job?.progress?.stage || job?.stage || 'uploading'
+      if (job?.progress?.waiting) {
+        if (stage === 'model') return t('stage.modelWaiting')
+        if (stage === 'diarize') return t('stage.diarizeModelWaiting')
+      }
       if (stage === 'diarize' && job?.progress?.phase === 'model') return t('stage.diarizeModel')
       const key = 'stage.' + stage
       const value = t(key)
@@ -1426,6 +1459,13 @@ window.__ModuleLoader__.load({
         }
       }
       return speakers.size
+    }
+
+    function speakerToneClass(value) {
+      if (value === undefined || value === null || value === '') return ''
+      const number = Number(value)
+      if (!Number.isInteger(number) || number < 1) return ''
+      return ` vt-speaker-tone-${((number - 1) % SPEAKER_TONE_COUNT) + 1}`
     }
 
     function clipboardText(job, t, scope, lang) {
@@ -1659,7 +1699,7 @@ window.__ModuleLoader__.load({
 
     function ComposeView({
       server, prefs, onPrefChange, onModeChange, busy, uploadError, onFile,
-      onUrlSubmit, linkSubmitting, onViewActive, t,
+      onUrlSubmit, linkSubmitting, onViewActive, runningCount, maxConcurrent, t,
     }) {
       const inputRef = useRef(null)
       const dragDepth = useRef(0)
@@ -1669,6 +1709,8 @@ window.__ModuleLoader__.load({
       const mode = prefs.mode === 'url' ? 'url' : 'file'
       const isUrl = mode === 'url'
       const blocked = Boolean(busy) || Boolean(linkSubmitting)
+      const capacityMessage = fmt(t, 'uploadBusy', { max: maxConcurrent })
+      const runningMessage = fmt(t, 'uploadConcurrent', { running: runningCount, max: maxConcurrent })
       const canConfigure = !blocked
       const canUpload = !blocked && !isUrl
       const maxSize = server?.limits?.maxUploadBytes || 4 * 1024 ** 3
@@ -1752,7 +1794,7 @@ window.__ModuleLoader__.load({
         h('div', {
           className: `vt-dropzone ${dragging ? 'is-drag' : ''} ${!canUpload ? 'is-busy' : ''}`.trim(),
           role: 'button', tabIndex: canUpload ? 0 : -1, 'aria-disabled': !canUpload,
-          'aria-label': canUpload ? t('uploadCta') : t('uploadBusy'),
+          'aria-label': canUpload ? t('uploadCta') : capacityMessage,
           onClick: openPicker, onKeyDown,
           onDragEnter: event => {
             event.preventDefault(); event.stopPropagation()
@@ -1810,8 +1852,12 @@ window.__ModuleLoader__.load({
           isUrl ? urlSource : fileSource,
           busy ? h('div', { className: 'vt-banner is-warn', role: 'status', style: { marginTop: 14 } },
             h('span', { className: 'vt-banner-icon' }, h(InfoIcon, { size: 15 })),
-            h('span', { className: 'vt-banner-copy' }, t('uploadBusy')),
-            h('button', { type: 'button', className: 'vt-btn is-sm vt-banner-action', onClick: onViewActive }, t('viewActive'))) : null,
+            h('span', { className: 'vt-banner-copy' }, capacityMessage),
+            h('button', { type: 'button', className: 'vt-btn is-sm vt-banner-action', onClick: onViewActive }, t('viewActive')))
+            : runningCount > 0 ? h('div', { className: 'vt-banner is-info', role: 'status', style: { marginTop: 14 } },
+              h('span', { className: 'vt-banner-icon' }, h(InfoIcon, { size: 15 })),
+              h('span', { className: 'vt-banner-copy' }, runningMessage),
+              h('button', { type: 'button', className: 'vt-btn is-sm vt-banner-action', onClick: onViewActive }, t('viewActive'))) : null,
           localError ? h('div', { className: 'vt-banner', role: 'alert', style: { marginTop: 12 } },
             h('span', { className: 'vt-banner-icon' }, h(AlertIcon, { size: 15 })),
             h('span', { className: 'vt-banner-copy' }, localError)) : null),
@@ -2016,7 +2062,7 @@ window.__ModuleLoader__.load({
           note))
     }
 
-    function FailureView({ job, cancelled, t, onPickAgain }) {
+    function FailureView({ job, cancelled, t, onPickAgain, atCapacity, capacityMessage }) {
       const errorText = job.error ? localizedError(job.error, t) : ''
       return h('section', { className: 'vt-card vt-card-pad', role: 'alert' },
         h('div', { className: 'vt-job-top' },
@@ -2029,7 +2075,9 @@ window.__ModuleLoader__.load({
           h('h2', null, cancelled ? t('cancelledTitle') : t('failedTitle')),
           h('p', null, cancelled ? t('cancelledDesc') : (errorText || t('error.UNKNOWN'))),
           !cancelled && errorText ? h('p', { style: { opacity: .9 } }, t('failedHint')) : null,
-          h('button', { type: 'button', className: 'vt-btn is-primary', onClick: onPickAgain, style: { marginTop: 5 } }, h(PlusIcon, { size: 14 }), t('pickAgain'))))
+          atCapacity
+            ? h('p', { className: 'vt-hint', role: 'status', style: { marginTop: 5 } }, capacityMessage)
+            : h('button', { type: 'button', className: 'vt-btn is-primary', onClick: onPickAgain, style: { marginTop: 5 } }, h(PlusIcon, { size: 14 }), t('pickAgain'))))
     }
 
     function fileIcon(name) {
@@ -2039,7 +2087,7 @@ window.__ModuleLoader__.load({
     function ResultView({
       job, t, lang, tab, onTab, tabRefs, onTabKeyDown, copyState, onCopy,
       confirmDeleteId, onAskDelete, onCancelDelete, onConfirmDelete, deletingId, onNew,
-      onAiCorrect, onAiRevert, aiModelCatalog, aiModel, onAiModelChange,
+      onAiCorrect, onAiRevert, aiModelCatalog, aiModel, onAiModelChange, atCapacity, capacityMessage,
     }) {
       const [aiInstructions, setAiInstructions] = useState('')
       const blocks = Array.isArray(job.ocr?.blocks) ? job.ocr.blocks : []
@@ -2065,7 +2113,7 @@ window.__ModuleLoader__.load({
       const copySpeechLabel = dialogue ? t('resultCopyDialogue') : t('resultCopySpeech')
       const speakerPrefix = number => !dialogue || number === undefined || number === null
         ? null
-        : h('span', { className: 'vt-speaker-label' }, `${fmt(t, 'speakerLabel', { n: number })}: `)
+        : h('span', { className: `vt-speaker-label${speakerToneClass(number)}` }, `${fmt(t, 'speakerLabel', { n: number })}: `)
       const ai = job.aiCorrection || null
       const aiBusy = ai?.status === 'processing'
       const aiApplied = Boolean(ai?.applied)
@@ -2150,7 +2198,9 @@ window.__ModuleLoader__.load({
             h('a', { className: 'vt-btn is-ghost', href: `${exportBase}json&lang=${exportLang}`, download: `${fileStem(job.fileName)}${exportSuffix}.json` },
               t('resultExportJson')),
             h('span', { className: 'vt-spacer' }),
-            h('button', { type: 'button', className: 'vt-btn is-ghost', onClick: onNew }, h(PlusIcon, { size: 14 }), t('resultNew')))),
+            atCapacity
+              ? h('span', { className: 'vt-hint', role: 'status' }, capacityMessage)
+              : h('button', { type: 'button', className: 'vt-btn is-ghost', onClick: onNew }, h(PlusIcon, { size: 14 }), t('resultNew')))),
         warnings.length > 0 ? h('div', { className: 'vt-banner is-warn', role: 'status' },
           h('span', { className: 'vt-banner-icon' }, h(InfoIcon, { size: 15 })),
           h('div', { className: 'vt-banner-copy' },
@@ -2184,7 +2234,7 @@ window.__ModuleLoader__.load({
                 key: index, className: `vt-paragraph${dialogue ? ' has-speaker' : ''}`,
               },
               dialogue
-                ? h('span', { className: 'vt-paragraph-speaker' },
+                ? h('span', { className: `vt-paragraph-speaker${speakerToneClass(paragraph.speaker)}` },
                   paragraph.speaker === undefined || paragraph.speaker === null || paragraph.speaker === ''
                     ? '\u00a0'
                     : fmt(t, 'speakerLabel', { n: paragraph.speaker }))
@@ -2242,7 +2292,7 @@ window.__ModuleLoader__.load({
 
     function HistoryPanel({
       jobs, currentId, t, lang, confirmDeleteId, onSelect, onNew, onAskDelete, onCancelDelete,
-      onConfirmDelete, deletingId, busy, locked,
+      onConfirmDelete, deletingId, busy, busyMessage, locked,
     }) {
       const trashRefs = useRef(new Map())
       const mainRefs = useRef(new Map())
@@ -2278,8 +2328,9 @@ window.__ModuleLoader__.load({
           h('span', { className: 'vt-history-count' }, fmt(t, 'recentCount', { n: jobs.length })),
           h('button', {
             ref: newRef, type: 'button', className: 'vt-btn is-sm', onClick: onNew, disabled: Boolean(busy),
-            title: busy ? t('uploadBusy') : t('newJob'),
+            title: busy ? busyMessage : t('newJob'), 'aria-describedby': busy ? 'vt-history-busy-message' : undefined,
           }, h(PlusIcon, { size: 13 }), t('newJob'))),
+        busy ? h('span', { id: 'vt-history-busy-message', className: 'vt-sr' }, busyMessage) : null,
         h('div', { className: 'vt-history-list' },
           jobs.length === 0 ? h('div', { className: 'vt-history-empty' }, t('recent'))
             : jobs.map(entry => h('div', { key: entry.id, className: `vt-history-item ${entry.id === currentId ? 'is-active' : ''}`.trim() },
@@ -2290,7 +2341,6 @@ window.__ModuleLoader__.load({
                     else mainRefs.current.delete(entry.id)
                   },
                   type: 'button', className: 'vt-history-main', onClick: () => onSelect(entry.id),
-                  disabled: Boolean(locked),
                   'aria-current': entry.id === currentId ? 'true' : undefined,
                 },
                 h('span', { className: 'vt-history-icon' }, fileIcon(entry.fileName)),
@@ -2329,6 +2379,17 @@ window.__ModuleLoader__.load({
         return `${fmt(t, 'resultMetaSpeech', { n: stats.speechCues || 0 })} · ${fmt(t, 'resultMetaOcr', { n: stats.ocrBlocks || 0 })}`
       }
       return named
+    }
+
+    function activeJobIdsFromState(state) {
+      if (Array.isArray(state?.activeJobIds)) {
+        return state.activeJobIds.filter(id => typeof id === 'string' && id)
+      }
+      return state?.activeJobId ? [state.activeJobId] : []
+    }
+
+    function primaryActiveJobId(state) {
+      return activeJobIdsFromState(state)[0] || null
     }
 
     function makePage(t, getLang) {
@@ -2408,6 +2469,26 @@ window.__ModuleLoader__.load({
           }
         }, [applyServer])
 
+        const noteJobStarted = useCallback((newJob) => {
+          setServer(previous => {
+            if (!previous) return previous
+            const previousIds = activeJobIdsFromState(previous)
+            const alreadyActive = previousIds.includes(newJob.id)
+            const activeIds = previousIds.filter(id => id !== newJob.id)
+            const maxConcurrent = Number(previous.limits?.maxConcurrentJobs) || 1
+            const activeTranscriptions = Math.min(
+              maxConcurrent,
+              (Number(previous.runtime?.activeTranscriptions) || 0) + (alreadyActive ? 0 : 1),
+            )
+            return {
+              ...previous,
+              activeJobId: activeIds[0] || newJob.id,
+              activeJobIds: [...activeIds, newJob.id],
+              runtime: { ...(previous.runtime || {}), processing: true, activeTranscriptions },
+            }
+          })
+        }, [])
+
         const retryPythonRuntime = useCallback(async () => {
           try {
             await requestJson(`${API}/runtime/install`, { method: 'POST' })
@@ -2427,7 +2508,7 @@ window.__ModuleLoader__.load({
               const state = await requestJson(`${API}/state`)
               if (cancelled || !aliveRef.current) return
               setServer(state)
-              const first = state.activeJobId || (state.jobs[0] && state.jobs[0].id) || null
+              const first = primaryActiveJobId(state) || (state.jobs[0] && state.jobs[0].id) || null
               currentIdRef.current = first
               setCurrentId(first)
               setCompose(!first)
@@ -2458,7 +2539,7 @@ window.__ModuleLoader__.load({
           transientPrefsJson = JSON.stringify(prefs)
         }, [prefs, init, server])
 
-        const live = Boolean(upload) || Boolean(server?.activeJobId) || currentJob?.status === 'processing'
+        const live = Boolean(upload) || activeJobIdsFromState(server).length > 0 || currentJob?.status === 'processing'
           || currentJob?.aiCorrection?.status === 'processing'
           || server?.runtime?.pythonRuntime?.status === 'installing'
         useEffect(() => {
@@ -2471,17 +2552,18 @@ window.__ModuleLoader__.load({
               const state = await requestJson(`${API}/state`)
               if (stopped || !aliveRef.current) return
               setServer(state)
+              const activeIds = activeJobIdsFromState(state)
               const current = currentIdRef.current
               if (current) {
                 const entry = state.jobs.find(item => item.id === current)
                 const currentIsRunning = currentJobRef.current && currentJobRef.current.id === current && currentJobRef.current.status === 'processing'
                 const currentAiPending = currentJobRef.current && currentJobRef.current.id === current && currentJobRef.current.aiCorrection?.status === 'processing'
                 if (entry) {
-                  if (state.activeJobId === current || entry.status === 'processing' || currentIsRunning || currentAiPending) await loadJob(current, true)
+                  if (activeIds.includes(current) || entry.status === 'processing' || currentIsRunning || currentAiPending) await loadJob(current, true)
                   else if (!currentJobRef.current) await loadJob(current, true)
                 }
                 else if (!composeRef.current) {
-                  const next = state.activeJobId || (state.jobs[0] && state.jobs[0].id) || null
+                  const next = primaryActiveJobId(state) || (state.jobs[0] && state.jobs[0].id) || null
                   currentIdRef.current = next
                   setCurrentId(next)
                   setCompose(!next)
@@ -2514,7 +2596,6 @@ window.__ModuleLoader__.load({
 
         const selectJob = useCallback((id) => {
           if (!id) return
-          if (xhrRef.current) return
           currentIdRef.current = id
           setCurrentId(id)
           setCompose(false)
@@ -2553,7 +2634,6 @@ window.__ModuleLoader__.load({
 
         const startUrlJob = useCallback(async (rawUrl) => {
           if (!server) return
-          if (server.activeJobId) { setUploadError({ code: 'BUSY', message: '' }); return }
           if (linkSubmitting) return
           const value = String(rawUrl || '').trim()
           if (!value) { setUploadError({ code: 'URL_REQUIRED', message: '' }); return }
@@ -2588,14 +2668,14 @@ window.__ModuleLoader__.load({
             setCurrentJob(newJob)
             setCompose(false)
             setTab('all')
-            setServer(previous => previous ? { ...previous, activeJobId: newJob.id } : previous)
+            noteJobStarted(newJob)
             refreshServer(true)
           } catch (error) {
             if (aliveRef.current) setUploadError(error)
           } finally {
             if (aliveRef.current) setLinkSubmitting(false)
           }
-        }, [server, prefs, linkSubmitting, refreshServer])
+        }, [server, prefs, linkSubmitting, refreshServer, noteJobStarted])
 
         const startAiCorrection = useCallback(async (instructions) => {
           const job = currentJobRef.current
@@ -2662,7 +2742,6 @@ window.__ModuleLoader__.load({
           if (!file) return
           if (xhrRef.current || uploadControllerRef.current) return
           if (!server) return
-          if (server.activeJobId) { setUploadError({ code: 'BUSY', message: '' }); return }
           const ext = fileExtension(file.name)
           const allowed = server.limits && Array.isArray(server.limits.allowedExtensions) ? server.limits.allowedExtensions : null
           if (!ext || (allowed && !allowed.includes(ext))) { setUploadError({ code: 'UNSUPPORTED_MEDIA', message: '' }); return }
@@ -2744,7 +2823,7 @@ window.__ModuleLoader__.load({
                 setCurrentJob(newJob)
                 setCompose(false)
                 setTab('all')
-                setServer(previous => previous ? { ...previous, activeJobId: newJob.id } : previous)
+                noteJobStarted(newJob)
                 jobReqRef.current += 1
                 refreshServer(true)
               } else {
@@ -2762,7 +2841,7 @@ window.__ModuleLoader__.load({
               if (xhrRef.current === xhr) finishUploadFailure({ code: 'UPLOAD_FAILED', message: '' })
             }
           })()
-        }, [server, prefs, finishUploadFailure, refreshServer, discardUploadSession])
+        }, [server, prefs, finishUploadFailure, refreshServer, discardUploadSession, noteJobStarted])
 
         const cancelUpload = useCallback(() => {
           const xhr = xhrRef.current
@@ -2801,7 +2880,7 @@ window.__ModuleLoader__.load({
             setServer(state)
             setConfirmDeleteId(null)
             if (currentIdRef.current === id) {
-              const next = state.activeJobId || (state.jobs[0] && state.jobs[0].id) || null
+              const next = primaryActiveJobId(state) || (state.jobs[0] && state.jobs[0].id) || null
               if (next) selectJob(next)
               else openCompose()
             }
@@ -2856,6 +2935,30 @@ window.__ModuleLoader__.load({
           if (element && typeof element.focus === 'function') element.focus()
         }, [])
 
+        const jobs = server && Array.isArray(server.jobs) ? server.jobs : []
+        const maxConcurrentJobs = Math.max(1, Number(server?.limits?.maxConcurrentJobs) || 1)
+        const reportedActive = Number(server?.runtime?.activeTranscriptions)
+        const activeTranscriptions = Number.isFinite(reportedActive)
+          ? reportedActive
+          : jobs.filter(job => job.status === 'processing').length
+        const atCapacity = Boolean(server) && activeTranscriptions >= maxConcurrentJobs
+        const capacityMessage = fmt(t, 'uploadBusy', { max: maxConcurrentJobs })
+        const activeIds = activeJobIdsFromState(server)
+        const viewUpload = () => {
+          if (!upload) return
+          jobReqRef.current += 1
+          currentIdRef.current = null
+          setCurrentId(null)
+          setCurrentJob(null)
+          setJobLoading(false)
+          setCompose(false)
+          setJobError(null)
+        }
+        const viewActive = () => {
+          const id = activeIds.find(candidate => jobs.some(job => job.id === candidate))
+            || server?.activeJobId
+          if (id) selectJob(id)
+        }
         let mainContent
         if (init) {
           mainContent = h('div', { className: 'vt-center', role: 'status' },
@@ -2867,14 +2970,15 @@ window.__ModuleLoader__.load({
             h('h2', null, t('loadFailed')),
             h('p', null, localizedError(loadError, t)),
             h('button', { type: 'button', className: 'vt-btn is-primary', onClick: () => setInitNonce(value => value + 1) }, h(RefreshIcon, { size: 14 }), t('retry')))
-        } else if (upload) {
+        } else if (upload && !currentId) {
           mainContent = h(UploadView, { upload, t, onCancel: cancelUpload })
         } else if (compose || !currentId) {
           mainContent = h(ComposeView, {
-            server, prefs, onPrefChange: updatePrefs, busy: Boolean(server?.activeJobId),
+            server, prefs, onPrefChange: updatePrefs, busy: atCapacity,
+            runningCount: activeTranscriptions, maxConcurrent: maxConcurrentJobs,
             onModeChange: changeSourceMode, uploadError, onFile: startUpload,
             onUrlSubmit: startUrlJob, linkSubmitting,
-            onViewActive: () => { if (server?.activeJobId) selectJob(server.activeJobId) }, t,
+            onViewActive: viewActive, t,
           })
         } else if (jobLoading && !currentJob) {
           mainContent = h('div', { className: 'vt-center', role: 'status' },
@@ -2896,10 +3000,13 @@ window.__ModuleLoader__.load({
             onConfirmDelete: deleteJob, deletingId, onNew: openCompose,
             onAiCorrect: startAiCorrection, onAiRevert: revertAiCorrection,
             aiModelCatalog: server?.aiModels, aiModel: prefs.aiModel,
-            onAiModelChange: value => updatePrefs({ aiModel: value }),
+            onAiModelChange: value => updatePrefs({ aiModel: value }), atCapacity, capacityMessage,
           })
         } else if (currentJob.status === 'failed' || currentJob.status === 'cancelled') {
-          mainContent = h(FailureView, { job: currentJob, cancelled: currentJob.status === 'cancelled', t, onPickAgain: openCompose })
+          mainContent = h(FailureView, {
+            job: currentJob, cancelled: currentJob.status === 'cancelled', t, onPickAgain: openCompose,
+            atCapacity, capacityMessage,
+          })
         } else {
           mainContent = h(RunningView, { job: currentJob, t, cancelling, cancelError, onCancel: cancelJob })
         }
@@ -2907,7 +3014,7 @@ window.__ModuleLoader__.load({
         let viewKey = 'init'
         if (!init) {
           if (loadError && !server) viewKey = 'load-error'
-          else if (upload) viewKey = 'upload'
+          else if (upload && !currentId) viewKey = 'upload'
           else if (compose || !currentId) viewKey = 'compose'
           else if (currentJob && currentJob.id === currentId) viewKey = `${currentJob.id}:${currentJob.status}`
           else viewKey = `loading:${currentId || ''}`
@@ -2941,9 +3048,9 @@ window.__ModuleLoader__.load({
           }
         }
 
-        const jobs = server && Array.isArray(server.jobs) ? server.jobs : []
         const hasHistory = jobs.length > 0
-        const historyBusy = Boolean(server?.activeJobId || upload || linkSubmitting)
+        const historyBusy = Boolean(upload || linkSubmitting || atCapacity)
+        const historyBusyMessage = atCapacity ? capacityMessage : t('newJobBusy')
         const pythonRuntime = server?.runtime?.pythonRuntime || null
         return h('section', { className: 'vt-root', 'aria-labelledby': 'vt-page-title' },
           h('style', null, CSS),
@@ -2980,12 +3087,17 @@ window.__ModuleLoader__.load({
                 h('button', { type: 'button', className: 'vt-btn is-sm vt-banner-action', onClick: retryPythonRuntime },
                   h(RefreshIcon, { size: 13 }), t('pythonRuntimeRetry'))) : null,
               h('div', { className: `vt-layout ${hasHistory ? '' : 'no-history'}`.trim() },
-                h('div', { className: 'vt-main', ref: mainRef, tabIndex: -1, 'aria-label': t('pageTitle') }, mainContent),
+                h('div', { className: 'vt-main', ref: mainRef, tabIndex: -1, 'aria-label': t('pageTitle') },
+                  upload && currentId ? h('div', { className: 'vt-banner is-info', style: { marginBottom: 14, alignItems: 'center' } },
+                    h('span', { className: 'vt-banner-icon' }, h(Spinner, { size: 15 })),
+                    h('span', { className: 'vt-banner-copy' }, `${fmt(t, 'announce.uploading', { name: upload.fileName })} · ${Math.round(Number(upload.percent) || 0)}%`),
+                    h('button', { type: 'button', className: 'vt-btn is-sm is-ghost', onClick: viewUpload }, t('viewUpload'))) : null,
+                  mainContent),
                 hasHistory ? h(HistoryPanel, {
                   jobs, currentId, t, lang, confirmDeleteId,
                   onSelect: selectJob, onNew: openCompose, onAskDelete: id => setConfirmDeleteId(previous => previous === id ? null : id),
                   onCancelDelete: () => setConfirmDeleteId(null), onConfirmDelete: deleteJob, deletingId,
-                  busy: historyBusy, locked: Boolean(upload),
+                  busy: historyBusy, busyMessage: historyBusyMessage, locked: Boolean(upload),
                 }) : null))))
       }
     }
