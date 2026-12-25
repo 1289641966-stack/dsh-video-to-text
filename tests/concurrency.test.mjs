@@ -333,3 +333,15 @@ test('a full host accepts links, retries BUSY, and drains mixed jobs in FIFO ord
   assert.equal(f.calls.at(-1).options.language, 'en')
   assert.ok(f.idle())
 })
+
+test('retranscription keeps one original video link and ignores local files',()=>{
+  const source=fs.readFileSync(path.join(root,'client.js'),'utf8')
+  const start=source.indexOf('function retranscriptionUrl(')
+  const url=vm.runInNewContext('('+source.slice(start,source.indexOf('function detectLinkPlatform(',start)).trim()+')')
+  const direct='https://www.bilibili.com/video/BV1234567890?p=2&t=45'
+  assert.equal(url({kind:'url',inputUrl:direct,url:'https://b23.tv/demo'}),direct)
+  assert.equal(url({kind:'url',inputUrl:'分享文本\nhttps://b23.tv/demo',url:direct}),direct)
+  assert.equal(url({kind:'url',inputUrl:'BV1234567890'}),'BV1234567890')
+  assert.equal(url({kind:'file',url:direct}),'')
+  assert.equal(url({kind:'url'}),'')
+})

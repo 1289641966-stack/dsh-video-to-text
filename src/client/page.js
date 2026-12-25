@@ -249,6 +249,7 @@ function makePage(t, getLang, queue) {
     const [currentId, setCurrentId] = useState(null)
     const [currentJob, setCurrentJob] = useState(null)
     const [compose, setCompose] = useState(false)
+    const [initialUrl, setInitialUrl] = useState('')
     const [batch, setBatch] = useState(queue.snapshot)
     const upload = batch.upload
     const [uploadError, setUploadError] = useState(null)
@@ -467,7 +468,8 @@ function makePage(t, getLang, queue) {
       loadJob(id, false)
     }, [loadJob])
 
-    const openCompose = useCallback(() => {
+    const openCompose = useCallback((url) => {
+      setInitialUrl(typeof url === 'string' ? url : '')
       currentIdRef.current = null
       setCurrentId(null)
       setCurrentJob(null)
@@ -657,6 +659,11 @@ function makePage(t, getLang, queue) {
         || server?.activeJobId
       if (id) selectJob(id)
     }
+    const retryUrl = retranscriptionUrl(currentJob?.source)
+    const onRetranscribe = retryUrl ? () => {
+      changeSourceMode('url')
+      openCompose(retryUrl)
+    } : null
     let mainContent
     if (init) {
       mainContent = h('div', { className: 'vt-center', role: 'status' },
@@ -673,7 +680,7 @@ function makePage(t, getLang, queue) {
         server, prefs, onPrefChange: updatePrefs, busy: atCapacity,
         runningCount: activeTranscriptions, maxConcurrent: maxConcurrentJobs,
         onModeChange: changeSourceMode, uploadError, onFile: addBatch,
-        onUrlSubmit: urls => addBatch(urls, true),
+        initialUrl, onUrlSubmit: urls => addBatch(urls, true),
         onViewActive: viewActive, t,
       })
     } else if (jobLoading && !currentJob) {
@@ -693,14 +700,14 @@ function makePage(t, getLang, queue) {
       mainContent = h(ResultView, {
         job: currentJob, t, lang, tab, onTab, tabRefs, onTabKeyDown, copyState, onCopy: copy,
         confirmDeleteId, onAskDelete: setConfirmDeleteId, onCancelDelete: () => setConfirmDeleteId(null),
-        onConfirmDelete: deleteJob, deletingId, onNew: openCompose,
+        onConfirmDelete: deleteJob, deletingId, onNew: openCompose, onRetranscribe,
         onAiCorrect: startAiCorrection, onAiRevert: revertAiCorrection,
         aiModelCatalog: server?.aiModels, aiModel: prefs.aiModel,
         onAiModelChange: value => updatePrefs({ aiModel: value }),
       })
     } else if (currentJob.status === 'failed' || currentJob.status === 'cancelled') {
       mainContent = h(FailureView, {
-        job: currentJob, cancelled: currentJob.status === 'cancelled', t, onPickAgain: openCompose,
+        job: currentJob, cancelled: currentJob.status === 'cancelled', t, onPickAgain: openCompose, onRetranscribe,
 
       })
     } else {

@@ -9,12 +9,12 @@ function CopyButton({ label, copiedLabel, state, onClick, disabled, className })
 
 function ComposeView({
   server, prefs, onPrefChange, onModeChange, busy, uploadError, onFile,
-  onUrlSubmit, onViewActive, runningCount, maxConcurrent, t,
+  initialUrl, onUrlSubmit, onViewActive, runningCount, maxConcurrent, t,
 }) {
   const inputRef = useRef(null)
   const dragDepth = useRef(0)
   const [dragging, setDragging] = useState(false)
-  const [urlValue, setUrlValue] = useState('')
+  const [urlValue, setUrlValue] = useState(initialUrl || '')
   const [intervalText, setIntervalText] = useState(() => String(prefs.ocrIntervalSeconds ?? 8))
   const mode = prefs.mode === 'url' ? 'url' : 'file'
   const isUrl = mode === 'url'
@@ -133,7 +133,7 @@ function ComposeView({
       h('div', { className: 'vt-url-row' },
         h('span', { className: 'vt-url-icon', 'aria-hidden': true }, h(LinkIcon, { size: 20 })),
         h('textarea', {
-          id: 'vt-url-input', className: 'vt-url-input', rows: 2, value: urlValue,
+          id: 'vt-url-input', className: 'vt-url-input', rows: 2, value: urlValue, autoFocus: Boolean(initialUrl),
           onChange: event => setUrlValue(event.target.value),
           placeholder: t('urlPlaceholder'), disabled: blocked,
           autoComplete: 'off', autoCapitalize: 'off', spellCheck: false,
@@ -342,7 +342,7 @@ function RunningView({ job, t, cancelling, cancelError, onCancel }) {
       note))
 }
 
-function FailureView({ job, cancelled, t, onPickAgain }) {
+function FailureView({ job, cancelled, t, onPickAgain, onRetranscribe }) {
   const errorText = job.error ? localizedError(job.error, t) : ''
   return h('section', { className: 'vt-card vt-card-pad', role: 'alert' },
     h('div', { className: 'vt-job-top' },
@@ -355,7 +355,7 @@ function FailureView({ job, cancelled, t, onPickAgain }) {
       h('h2', null, cancelled ? t('cancelledTitle') : t('failedTitle')),
       h('p', null, cancelled ? t('cancelledDesc') : (errorText || t('error.UNKNOWN'))),
       !cancelled && errorText ? h('p', { style: { opacity: .9 } }, t('failedHint')) : null,
-      h('button', { type: 'button', className: 'vt-btn is-primary', onClick: onPickAgain, style: { marginTop: 5 } }, h(PlusIcon, { size: 14 }), t('pickAgain'))))
+      h('button', { type: 'button', className: 'vt-btn is-primary', onClick: onRetranscribe || onPickAgain, style: { marginTop: 5 } }, h(onRetranscribe ? RefreshIcon : PlusIcon, { size: 14 }), t(onRetranscribe ? 'resultRetranscribe' : 'pickAgain'))))
 }
 
 function fileIcon(name) {

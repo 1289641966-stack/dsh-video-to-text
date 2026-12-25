@@ -1,6 +1,6 @@
 function ResultView({
   job, t, lang, tab, onTab, tabRefs, onTabKeyDown, copyState, onCopy,
-  confirmDeleteId, onAskDelete, onCancelDelete, onConfirmDelete, deletingId, onNew,
+  confirmDeleteId, onAskDelete, onCancelDelete, onConfirmDelete, deletingId, onNew, onRetranscribe,
   onAiCorrect, onAiRevert, aiModelCatalog, aiModel, onAiModelChange,
 }) {
   const [query,find]=useState('')
@@ -162,6 +162,8 @@ function ResultView({
         h('a', { className: 'vt-btn is-ghost', href: `${exportBase}json&lang=${exportLang}`, download: `${fileStem(job.fileName)}${exportSuffix}.json` },
           t('resultExportJson')),
         h('span', { className: 'vt-spacer' }),
+        onRetranscribe ? h('button', { type: 'button', className: 'vt-btn', onClick: onRetranscribe },
+          h(RefreshIcon, { size: 14 }), t('resultRetranscribe')) : null,
         h('button', { type: 'button', className: 'vt-btn is-ghost', onClick: onNew }, h(PlusIcon, { size: 14 }), t('resultNew')))),
     warnings.length > 0 ? h('div', { className: 'vt-banner is-warn', role: 'status' },
       h('span', { className: 'vt-banner-icon' }, h(InfoIcon, { size: 15 })),

@@ -250,6 +250,7 @@ window.__ModuleLoader__.load({
         resultOcrHint: '仅展示画面文字发生变化的片段；相似画面已跳过。',
         resultOcrAdjusted: '视频较长，抽帧间隔已自动调整为 {n} 秒。',
         resultWarnings: '处理提示',
+        resultRetranscribe: '重新转写',
         resultNew: '再转一个',
         resultCopySpeech: '复制语音文稿',
         resultCopyDialogue: '复制对话记录',
@@ -618,6 +619,7 @@ window.__ModuleLoader__.load({
         resultOcrHint: 'Only blocks where on-screen text changed are shown; similar frames are skipped.',
         resultOcrAdjusted: 'This video is long, so the frame interval was adjusted to {n} seconds.',
         resultWarnings: 'Processing notes',
+        resultRetranscribe: 'Transcribe again',
         resultNew: 'New transcription',
         resultCopySpeech: 'Copy speech transcript',
         resultCopyDialogue: 'Copy dialogue transcript',
@@ -1727,6 +1729,15 @@ window.__ModuleLoader__.load({
       return parts.join('\n').trim()
     }
 
+    function retranscriptionUrl(source) {
+      if (source?.kind !== 'url') return ''
+      const original = String(source.inputUrl || '').trim()
+      const resolved = String(source.url || '').trim()
+      // Preserve a direct URL's page and query. Avoid queuing extra lines from share text.
+      return [original, resolved].find(value => /^https?:\/\/[^\s]+$/i.test(value))
+        || (/^(?:BV[a-z0-9]{10}|\d{10,})$/i.test(original) ? original : '')
+    }
+
     function detectLinkPlatform(raw) {
       const text = String(raw || '').trim()
       if (!text) return null
@@ -2735,12 +2746,12 @@ window.__ModuleLoader__.load({
 
     function ComposeView({
       server, prefs, onPrefChange, onModeChange, busy, uploadError, onFile,
-      onUrlSubmit, onViewActive, runningCount, maxConcurrent, t,
+      initialUrl, onUrlSubmit, onViewActive, runningCount, maxConcurrent, t,
     }) {
       const inputRef = useRef(null)
       const dragDepth = useRef(0)
       const [dragging, setDragging] = useState(false)
-      const [urlValue, setUrlValue] = useState('')
+      const [urlValue, setUrlValue] = useState(initialUrl || '')
       const [intervalText, setIntervalText] = useState(() => String(prefs.ocrIntervalSeconds ?? 8))
       const mode = prefs.mode === 'url' ? 'url' : 'file'
       const isUrl = mode === 'url'
@@ -2859,7 +2870,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'vt-url-row' },
             h('span', { className: 'vt-url-icon', 'aria-hidden': true }, h(LinkIcon, { size: 20 })),
             h('textarea', {
-              id: 'vt-url-input', className: 'vt-url-input', rows: 2, value: urlValue,
+              id: 'vt-url-input', className: 'vt-url-input', rows: 2, value: urlValue, autoFocus: Boolean(initialUrl),
               onChange: event => setUrlValue(event.target.value),
               placeholder: t('urlPlaceholder'), disabled: blocked,
               autoComplete: 'off', autoCapitalize: 'off', spellCheck: false,
@@ -3068,7 +3079,7 @@ window.__ModuleLoader__.load({
           note))
     }
 
-    function FailureView({ job, cancelled, t, onPickAgain }) {
+    function FailureView({ job, cancelled, t, onPickAgain, onRetranscribe }) {
       const errorText = job.error ? localizedError(job.error, t) : ''
       return h('section', { className: 'vt-card vt-card-pad', role: 'alert' },
         h('div', { className: 'vt-job-top' },
@@ -3081,7 +3092,7 @@ window.__ModuleLoader__.load({
           h('h2', null, cancelled ? t('cancelledTitle') : t('failedTitle')),
           h('p', null, cancelled ? t('cancelledDesc') : (errorText || t('error.UNKNOWN'))),
           !cancelled && errorText ? h('p', { style: { opacity: .9 } }, t('failedHint')) : null,
-          h('button', { type: 'button', className: 'vt-btn is-primary', onClick: onPickAgain, style: { marginTop: 5 } }, h(PlusIcon, { size: 14 }), t('pickAgain'))))
+          h('button', { type: 'button', className: 'vt-btn is-primary', onClick: onRetranscribe || onPickAgain, style: { marginTop: 5 } }, h(onRetranscribe ? RefreshIcon : PlusIcon, { size: 14 }), t(onRetranscribe ? 'resultRetranscribe' : 'pickAgain'))))
     }
 
     function fileIcon(name) {
@@ -3189,7 +3200,7 @@ window.__ModuleLoader__.load({
 
     function ResultView({
       job, t, lang, tab, onTab, tabRefs, onTabKeyDown, copyState, onCopy,
-      confirmDeleteId, onAskDelete, onCancelDelete, onConfirmDelete, deletingId, onNew,
+      confirmDeleteId, onAskDelete, onCancelDelete, onConfirmDelete, deletingId, onNew, onRetranscribe,
       onAiCorrect, onAiRevert, aiModelCatalog, aiModel, onAiModelChange,
     }) {
       const [query,find]=useState('')
@@ -3351,6 +3362,8 @@ window.__ModuleLoader__.load({
             h('a', { className: 'vt-btn is-ghost', href: `${exportBase}json&lang=${exportLang}`, download: `${fileStem(job.fileName)}${exportSuffix}.json` },
               t('resultExportJson')),
             h('span', { className: 'vt-spacer' }),
+            onRetranscribe ? h('button', { type: 'button', className: 'vt-btn', onClick: onRetranscribe },
+              h(RefreshIcon, { size: 14 }), t('resultRetranscribe')) : null,
             h('button', { type: 'button', className: 'vt-btn is-ghost', onClick: onNew }, h(PlusIcon, { size: 14 }), t('resultNew')))),
         warnings.length > 0 ? h('div', { className: 'vt-banner is-warn', role: 'status' },
           h('span', { className: 'vt-banner-icon' }, h(InfoIcon, { size: 15 })),
@@ -3790,6 +3803,7 @@ window.__ModuleLoader__.load({
         const [currentId, setCurrentId] = useState(null)
         const [currentJob, setCurrentJob] = useState(null)
         const [compose, setCompose] = useState(false)
+        const [initialUrl, setInitialUrl] = useState('')
         const [batch, setBatch] = useState(queue.snapshot)
         const upload = batch.upload
         const [uploadError, setUploadError] = useState(null)
@@ -4008,7 +4022,8 @@ window.__ModuleLoader__.load({
           loadJob(id, false)
         }, [loadJob])
 
-        const openCompose = useCallback(() => {
+        const openCompose = useCallback((url) => {
+          setInitialUrl(typeof url === 'string' ? url : '')
           currentIdRef.current = null
           setCurrentId(null)
           setCurrentJob(null)
@@ -4198,6 +4213,11 @@ window.__ModuleLoader__.load({
             || server?.activeJobId
           if (id) selectJob(id)
         }
+        const retryUrl = retranscriptionUrl(currentJob?.source)
+        const onRetranscribe = retryUrl ? () => {
+          changeSourceMode('url')
+          openCompose(retryUrl)
+        } : null
         let mainContent
         if (init) {
           mainContent = h('div', { className: 'vt-center', role: 'status' },
@@ -4214,7 +4234,7 @@ window.__ModuleLoader__.load({
             server, prefs, onPrefChange: updatePrefs, busy: atCapacity,
             runningCount: activeTranscriptions, maxConcurrent: maxConcurrentJobs,
             onModeChange: changeSourceMode, uploadError, onFile: addBatch,
-            onUrlSubmit: urls => addBatch(urls, true),
+            initialUrl, onUrlSubmit: urls => addBatch(urls, true),
             onViewActive: viewActive, t,
           })
         } else if (jobLoading && !currentJob) {
@@ -4234,14 +4254,14 @@ window.__ModuleLoader__.load({
           mainContent = h(ResultView, {
             job: currentJob, t, lang, tab, onTab, tabRefs, onTabKeyDown, copyState, onCopy: copy,
             confirmDeleteId, onAskDelete: setConfirmDeleteId, onCancelDelete: () => setConfirmDeleteId(null),
-            onConfirmDelete: deleteJob, deletingId, onNew: openCompose,
+            onConfirmDelete: deleteJob, deletingId, onNew: openCompose, onRetranscribe,
             onAiCorrect: startAiCorrection, onAiRevert: revertAiCorrection,
             aiModelCatalog: server?.aiModels, aiModel: prefs.aiModel,
             onAiModelChange: value => updatePrefs({ aiModel: value }),
           })
         } else if (currentJob.status === 'failed' || currentJob.status === 'cancelled') {
           mainContent = h(FailureView, {
-            job: currentJob, cancelled: currentJob.status === 'cancelled', t, onPickAgain: openCompose,
+            job: currentJob, cancelled: currentJob.status === 'cancelled', t, onPickAgain: openCompose, onRetranscribe,
 
           })
         } else {

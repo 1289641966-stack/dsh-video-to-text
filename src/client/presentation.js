@@ -237,6 +237,15 @@ function clipboardText(job, t, scope, lang) {
   return parts.join('\n').trim()
 }
 
+function retranscriptionUrl(source) {
+  if (source?.kind !== 'url') return ''
+  const original = String(source.inputUrl || '').trim()
+  const resolved = String(source.url || '').trim()
+  // Preserve a direct URL's page and query. Avoid queuing extra lines from share text.
+  return [original, resolved].find(value => /^https?:\/\/[^\s]+$/i.test(value))
+    || (/^(?:BV[a-z0-9]{10}|\d{10,})$/i.test(original) ? original : '')
+}
+
 function detectLinkPlatform(raw) {
   const text = String(raw || '').trim()
   if (!text) return null
