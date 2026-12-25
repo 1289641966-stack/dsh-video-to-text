@@ -9,7 +9,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const source = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 
-function loadClientForTest(urlInput = '') {
+function loadClientForTest(urlInput = '', pageState) {
+  let stateIndex = 0
   let definition
   const sandbox = {
     window: {
@@ -21,7 +22,7 @@ function loadClientForTest(urlInput = '') {
     fetch: async () => { throw new Error('fetch was not mocked in this test') },
   }
   const marker = '    return {\n      inject:'
-  const injection = '    globalThis.__videoToTextPicker = { ComposeView, STRINGS, MAX_PICKER_TRANSCRIPTS, pickerStateRecords, pickerTranscriptRecords, pickerSearchText, transcriptAttachmentName, fetchTranscriptMarkdown, prepareTranscriptAttachments, pickerTargetBlocker, pickerLoadErrorText, pickerExportErrorText, transcriptMeta, addTranscriptsToDraft }\n'
+  const injection = '    globalThis.__videoToTextPicker = { makePage, createUploadQueue, ComposeView, STRINGS, MAX_PICKER_TRANSCRIPTS, pickerStateRecords, pickerTranscriptRecords, pickerSearchText, transcriptAttachmentName, fetchTranscriptMarkdown, prepareTranscriptAttachments, pickerTargetBlocker, pickerLoadErrorText, pickerExportErrorText, transcriptMeta, addTranscriptsToDraft }\n'
   const index = source.lastIndexOf(marker)
   assert.ok(index > 0)
   vm.runInNewContext(source.slice(0, index) + injection + source.slice(index), sandbox, { filename: 'client.js' })
@@ -29,7 +30,10 @@ function loadClientForTest(urlInput = '') {
   const React = {
     createElement(type, props, ...children) { return { type, props: props || {}, children } },
     Fragment: Symbol('Fragment'),
-    useState(initial) { return [initial === '' ? urlInput : typeof initial === 'function' ? initial() : initial, () => {}] },
+    useState(initial) {
+      if (pageState && stateIndex++ === 0) return [pageState, () => {}]
+      if (pageState && stateIndex === 2) return [false, () => {}]
+      return [initial === '' ? urlInput : typeof initial === 'function' ? initial() : initial, () => {}] },
     useCallback(fn) { return fn },
     useEffect() {},
     useMemo(fn) { return fn() },
@@ -40,7 +44,7 @@ function loadClientForTest(urlInput = '') {
     if (name === 'react') return React
     throw new Error(`unexpected require: ${name}`)
   })
-  return { ...sandbox.__videoToTextPicker, plugin }
+  return { ...sandbox.__videoToTextPicker, plugin, resetHooks() { stateIndex = 0 } }
 }
 
 const {
@@ -699,4 +703,39 @@ test('link form stays enabled at 1/1, accepts multiple lines and shows the queue
   assert.ok(nodes.some(n => typeof n === 'string' && n.includes('仍可添加链接或文件')))
   nodes.find(n => n.type === 'form').props.onSubmit({ preventDefault() {} })
   assert.deepEqual(received, ['BV1234567890', 'https://youtu.be/example'])
+})
+
+test('main panel renders after Python becomes ready and protects rebuild during queue activity', () => {
+  const state = {
+    jobs: [], activeJobIds: [], limits: { maxConcurrentJobs: 1 },
+    runtime: { pythonReady: true, pythonRuntime: { status: 'ready', version: '3.12' }, activeTranscriptions: 0 },
+  }
+  const { makePage, createUploadQueue, resetHooks } = loadClientForTest('', state)
+  const queue = createUploadQueue()
+  const Page = makePage(zh, () => 'zh', queue)
+  function render() {
+    resetHooks()
+    const tree = Page()
+    assert.equal(tree.props.className, 'vt-root')
+    const nodes = []
+    function walk(node) {
+      if (Array.isArray(node)) return node.forEach(walk)
+      if (!node?.children) return
+      nodes.push(node)
+      walk(node.children)
+    }
+    walk(tree)
+    assert.ok(nodes.some(n => n.props.id === 'vt-page-title'))
+    assert.ok(nodes.some(n => n.type?.name === 'ComposeView'))
+    return nodes.find(n => n.props.title === 'Python 3.12').props.disabled
+  }
+  assert.equal(render(), false)
+  state.activeJobIds = ['active']
+  assert.equal(render(), true)
+  state.activeJobIds = []
+  queue.addLinks(['BV1234567890'], {})
+  queue.toggle()
+  assert.equal(render(), true)
+  queue.clear()
+  assert.equal(render(), false)
 })

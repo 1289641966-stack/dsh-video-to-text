@@ -4182,7 +4182,7 @@ window.__ModuleLoader__.load({
                 server ? h('span', { className: `vt-pill is-model ${server.runtime?.modelReady ? 'is-ready' : 'is-missing'}` },
                   h('span', { className: 'vt-pill-dot' }), server.runtime?.modelReady ? t('modelReady') : t('modelMissing')) : null,
                 pythonRuntime?.status === 'ready' ? h('button', {
-                type: 'button', className: 'vt-btn is-sm vt-banner-action', disabled: historyBusy || activeJobIdsFromState(server).length > 0,
+                type: 'button', className: 'vt-btn is-sm vt-banner-action', disabled: Boolean(upload) || batch.pending.length > 0 || activeTranscriptions > 0 || activeIds.length > 0,
                 title: 'Python ' + pythonRuntime.version, onClick: () => retryPythonRuntime(true),
               }, h(RefreshIcon, { size: 14 }), t('pythonRebuild')) : null,
               h('span', { className: 'vt-pill' }, h(LockIcon, { size: 13 }), t('privacy'))))),
