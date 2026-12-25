@@ -484,7 +484,8 @@ export function apply(ctx, config = {}) {
       .filter(job => job.id !== exceptId && job.status !== 'processing' && !activeRuns.has(job.id))
       .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
     let total = jobs.size
-    while (total >= settings.historyLimit && finished.length > 0) {
+    // The newly reserved job is already included in jobs.size.
+    while (total > settings.historyLimit && finished.length > 0) {
       const victim = finished.shift()
       jobs.delete(victim.id)
       await removeJobDirectory(victim.id)

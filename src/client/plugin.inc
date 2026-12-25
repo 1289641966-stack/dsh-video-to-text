@@ -9,7 +9,9 @@ return {
     }, 'video-to-text: UI dictionaries')
     const translate = ctx.locale.bind(NS)
     const getLang = () => String(ctx.locale.getLocale().active || '').toLowerCase().startsWith('zh') ? 'zh' : 'en'
-    const Page = makePage((key) => translate(key), getLang)
+    const queue = createUploadQueue()
+    ctx.effect(() => queue.attach(), 'video-to-text: local file queue')
+    const Page = makePage((key) => translate(key), getLang, queue)
     const picker = createTranscriptPickerStore()
     function PageWithLocale() {
       const [, force] = React.useReducer(value => value + 1, 0)

@@ -239,7 +239,7 @@ function primaryActiveJobId(state) {
   return activeJobIdsFromState(state)[0] || null
 }
 
-function makePage(t, getLang) {
+function makePage(t, getLang, queue) {
   return function VideoToTextPage() {
     const lang = getLang()
     const [server, setServer] = useState(null)
@@ -249,8 +249,8 @@ function makePage(t, getLang) {
     const [currentId, setCurrentId] = useState(null)
     const [currentJob, setCurrentJob] = useState(null)
     const [compose, setCompose] = useState(false)
-    const [queue,enqueue]=useState([])
-    const [upload, setUpload] = useState(null)
+    const [batch, setBatch] = useState(queue.snapshot)
+    const upload = batch.upload
     const [uploadError, setUploadError] = useState(null)
     const [jobError, setJobError] = useState(null)
     const [jobLoading, setJobLoading] = useState(false)
@@ -272,11 +272,6 @@ function makePage(t, getLang) {
     currentJobRef.current = currentJob
     const composeRef = useRef(false)
     composeRef.current = compose
-    const uploadRef = useRef(null)
-    uploadRef.current = upload
-    const xhrRef = useRef(null)
-    const uploadSessionRef = useRef(null)
-    const uploadControllerRef = useRef(null)
     const jobReqRef = useRef(0)
     const pollBusyRef = useRef(false)
     const scrollRef = useRef(null)
@@ -381,8 +376,6 @@ function makePage(t, getLang) {
 
     useEffect(() => () => {
       aliveRef.current = false
-      if (xhrRef.current) { try { xhrRef.current.abort() } catch { /* ignore */ } }
-      if (uploadControllerRef.current) { try { uploadControllerRef.current.abort() } catch { /* ignore */ } }
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
     }, [])
 
@@ -451,7 +444,7 @@ function makePage(t, getLang) {
     useEffect(() => {
       const scroller = scrollRef.current
       if (scroller) scroller.scrollTo({ top: 0, behavior: 'auto' })
-    }, [currentId, compose, Boolean(upload)])
+    }, [currentId, compose])
 
     useEffect(() => {
       if (copyTimerRef.current) { clearTimeout(copyTimerRef.current); copyTimerRef.current = null }
@@ -476,7 +469,6 @@ function makePage(t, getLang) {
     }, [loadJob])
 
     const openCompose = useCallback(() => {
-      if (xhrRef.current) return
       currentIdRef.current = null
       setCurrentId(null)
       setCurrentJob(null)
@@ -583,52 +575,21 @@ function makePage(t, getLang) {
       }
     }, [refreshServer])
 
-    const discardUploadSession = useCallback((sessionId) => {
-      if (!sessionId) return
-      fetch(`${API}/upload-sessions/${sessionId}`, { method: 'DELETE' }).catch(() => {})
-    }, [])
-
-    const finishUploadFailure = useCallback((info) => {
-      const sessionId = uploadSessionRef.current
-      uploadSessionRef.current = null
-      const controller = uploadControllerRef.current
-      uploadControllerRef.current = null
-      if (controller) { try { controller.abort() } catch { /* ignore */ } }
-      xhrRef.current = null
-      if (sessionId) discardUploadSession(String(sessionId))
-      if (!aliveRef.current) return
-      setUpload(null)
-      setUploadError(info)
-      setCompose(true)
-      currentIdRef.current = null
-      setCurrentId(null)
-      setCurrentJob(null)
-      jobReqRef.current += 1
+    useEffect(() => queue.subscribe((state, job) => {
+      setBatch(state)
+      if (!job) return
+      if (job.status === 'processing') noteJobStarted(job)
       refreshServer(true)
-    }, [discardUploadSession, refreshServer])
+      if (!currentIdRef.current && !state.pending.length && !state.failures.length) selectJob(job.id)
+    }), [noteJobStarted, refreshServer, selectJob])
 
-    const startUpload = useCallback((file) => {
-      if (!file) return
-      if (xhrRef.current || uploadControllerRef.current) return
-      if (!server) return
-      if(prefs.localAiProofread&&!window.confirm('转写后将分批发送字幕给所选模型校对，可能产生费用。继续？'))return
-      const ext = fileExtension(file.name)
-      const allowed = server.limits && Array.isArray(server.limits.allowedExtensions) ? server.limits.allowedExtensions : null
-      if (!ext || (allowed && !allowed.includes(ext))) { setUploadError({ code: 'UNSUPPORTED_MEDIA', message: '' }); return }
-      if (Number(file.size) > Number(server.limits?.maxUploadBytes || 0)) { setUploadError({ code: 'UPLOAD_TOO_LARGE', message: '' }); return }
-      if (!(Number(file.size) > 0)) { setUploadError({ code: 'EMPTY_FILE', message: '' }); return }
+    const addFiles = files => {
+      if (!server || !files.length) return
+      const limit = server.limits.historyLimit
+      const total = server.jobs.length + batch.pending.length + files.length + (upload ? 1 : 0)
+      if (total > limit && !window.confirm(fmt(t, 'batchHistory', { n: limit }))) return
+      if (prefs.localAiProofread && !window.confirm(fmt(t, 'batchConfirm', { n: files.length }))) return
       setUploadError(null)
-      setBannerError(null)
-      setJobError(null)
-      setConfirmDeleteId(null)
-      jobReqRef.current += 1
-      currentIdRef.current = null
-      setCurrentId(null)
-      setCurrentJob(null)
-      setCompose(false)
-      setUpload({ fileName: file.name, fileSize: file.size, percent: 0 })
-      const controller = new AbortController()
-      uploadControllerRef.current = controller
       const selectedAiModel = resolveSelectedAiModel(prefs, server)
       const options = {
         language: prefs.localLanguage, ocr: Boolean(prefs.localOcr),
@@ -640,87 +601,8 @@ function makePage(t, getLang) {
         aiProvider: selectedAiModel?.provider || '',
         aiModel: selectedAiModel?.model || '',
       }
-      ;(async () => {
-        let session
-        try {
-          session = await requestJson(`${API}/upload-sessions`, {
-            method: 'POST', headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ fileName: file.name, fileSize: file.size, options }),
-            signal: controller.signal,
-          })
-        } catch (error) {
-          if (!aliveRef.current) return
-          if (controller.signal.aborted || uploadControllerRef.current !== controller) return
-          finishUploadFailure(error && error.code ? error : { code: 'UPLOAD_FAILED', message: '' })
-          return
-        }
-        if (!aliveRef.current) return
-        if (controller.signal.aborted || uploadControllerRef.current !== controller) {
-          const staleId = session.job?.id || session.upload?.jobId
-          if (staleId) discardUploadSession(String(staleId))
-          return
-        }
-        const sessionId = session.job?.id || session.upload?.jobId
-        if (!sessionId || !session.uploadUrl) {
-          finishUploadFailure({ code: 'UPLOAD_FAILED', message: '' })
-          return
-        }
-        uploadSessionRef.current = String(sessionId)
-        const xhr = new XMLHttpRequest()
-        xhrRef.current = xhr
-        xhr.open('POST', session.uploadUrl)
-        xhr.setRequestHeader('Content-Type', 'application/octet-stream')
-        xhr.upload.onprogress = event => {
-          if (!aliveRef.current || xhrRef.current !== xhr) return
-          const total = event.lengthComputable && event.total ? event.total : file.size
-          const percent = total ? Math.min(100, event.loaded / total * 100) : 0
-          setUpload(previous => previous ? { ...previous, percent } : previous)
-        }
-        xhr.onload = () => {
-          if (xhrRef.current !== xhr) return
-          let payload
-          try { payload = JSON.parse(xhr.responseText) } catch { payload = null }
-          if (xhr.status >= 200 && xhr.status < 300 && payload && payload.ok) {
-            xhrRef.current = null
-            uploadSessionRef.current = null
-            uploadControllerRef.current = null
-            const newJob = payload.job
-            if (!aliveRef.current) return
-            setUpload(null)
-            setUploadError(null)
-            currentIdRef.current = newJob.id
-            setCurrentId(newJob.id)
-            setCurrentJob(newJob)
-            setCompose(false)
-            setTab('all')
-            noteJobStarted(newJob)
-            jobReqRef.current += 1
-            refreshServer(true)
-          } else {
-            const info = payload && payload.error ? payload.error : { code: 'UPLOAD_FAILED', message: '' }
-            finishUploadFailure(info)
-          }
-        }
-        xhr.onerror = () => {
-          if (xhrRef.current === xhr) finishUploadFailure({ code: 'NETWORK_ERROR', message: '' })
-        }
-        xhr.onabort = () => {
-          if (xhrRef.current === xhr) finishUploadFailure({ code: 'UPLOAD_CANCELLED', message: '' })
-        }
-        try { xhr.send(file) } catch {
-          if (xhrRef.current === xhr) finishUploadFailure({ code: 'UPLOAD_FAILED', message: '' })
-        }
-      })()
-    }, [server, prefs, finishUploadFailure, refreshServer, discardUploadSession, noteJobStarted])
-
-    const cancelUpload = useCallback(() => {
-      const xhr = xhrRef.current
-      if (xhr) {
-        xhrRef.current = null
-        try { xhr.abort() } catch { /* ignore */ }
-      }
-      finishUploadFailure({ code: 'UPLOAD_CANCELLED', message: '' })
-    }, [finishUploadFailure])
+      queue.add(files, options, server.limits)
+    }
 
     const cancelJob = useCallback(async () => {
       const job = currentJob
@@ -812,23 +694,7 @@ function makePage(t, getLang) {
       ? reportedActive
       : jobs.filter(job => job.status === 'processing').length
     const atCapacity = Boolean(server) && activeTranscriptions >= maxConcurrentJobs
-    useEffect(()=>{
-      if(!queue.length||!server||upload||atCapacity||uploadError||linkSubmitting)return
-      const timer=setTimeout(()=>{startUpload(queue[0]);enqueue(q=>q.slice(1))},400)
-      return ()=>clearTimeout(timer)
-    },[queue,server,upload,atCapacity,uploadError,linkSubmitting,startUpload])
-    const capacityMessage = fmt(t, 'uploadBusy', { max: maxConcurrentJobs })
     const activeIds = activeJobIdsFromState(server)
-    const viewUpload = () => {
-      if (!upload) return
-      jobReqRef.current += 1
-      currentIdRef.current = null
-      setCurrentId(null)
-      setCurrentJob(null)
-      setJobLoading(false)
-      setCompose(false)
-      setJobError(null)
-    }
     const viewActive = () => {
       const id = activeIds.find(candidate => jobs.some(job => job.id === candidate))
         || server?.activeJobId
@@ -845,13 +711,11 @@ function makePage(t, getLang) {
         h('h2', null, t('loadFailed')),
         h('p', null, localizedError(loadError, t)),
         h('button', { type: 'button', className: 'vt-btn is-primary', onClick: () => setInitNonce(value => value + 1) }, h(RefreshIcon, { size: 14 }), t('retry')))
-    } else if (upload && !currentId) {
-      mainContent = h(UploadView, { upload, t, onCancel: cancelUpload })
     } else if (compose || !currentId) {
       mainContent = h(ComposeView, {
         server, prefs, onPrefChange: updatePrefs, busy: atCapacity,
         runningCount: activeTranscriptions, maxConcurrent: maxConcurrentJobs,
-        onModeChange: changeSourceMode, uploadError, onFile: files=>{setUploadError(null);enqueue(q=>q.concat(files))},
+        onModeChange: changeSourceMode, uploadError, onFile: addFiles,
         onUrlSubmit: startUrlJob, linkSubmitting,
         onViewActive: viewActive, t,
       })
@@ -875,12 +739,12 @@ function makePage(t, getLang) {
         onConfirmDelete: deleteJob, deletingId, onNew: openCompose,
         onAiCorrect: startAiCorrection, onAiRevert: revertAiCorrection,
         aiModelCatalog: server?.aiModels, aiModel: prefs.aiModel,
-        onAiModelChange: value => updatePrefs({ aiModel: value }), atCapacity, capacityMessage,
+        onAiModelChange: value => updatePrefs({ aiModel: value }),
       })
     } else if (currentJob.status === 'failed' || currentJob.status === 'cancelled') {
       mainContent = h(FailureView, {
         job: currentJob, cancelled: currentJob.status === 'cancelled', t, onPickAgain: openCompose,
-        atCapacity, capacityMessage,
+
       })
     } else {
       mainContent = h(RunningView, { job: currentJob, t, cancelling, cancelError, onCancel: cancelJob })
@@ -889,7 +753,6 @@ function makePage(t, getLang) {
     let viewKey = 'init'
     if (!init) {
       if (loadError && !server) viewKey = 'load-error'
-      else if (upload && !currentId) viewKey = 'upload'
       else if (compose || !currentId) viewKey = 'compose'
       else if (currentJob && currentJob.id === currentId) viewKey = `${currentJob.id}:${currentJob.status}`
       else viewKey = `loading:${currentId || ''}`
@@ -924,12 +787,11 @@ function makePage(t, getLang) {
     }
 
     const hasHistory = jobs.length > 0
-    const historyBusy = Boolean(upload || linkSubmitting || atCapacity)
-    const historyBusyMessage = atCapacity ? capacityMessage : t('newJobBusy')
+    const historyBusy = Boolean(linkSubmitting)
+    const historyBusyMessage = t('newJobBusy')
     const pythonRuntime = server?.runtime?.pythonRuntime || null
     return h('section', { className: 'vt-root', 'aria-labelledby': 'vt-page-title' },
       h('style', null, CSS),
-      queue.length?h('div',null,'排队 '+queue.length+' · '+queue[0].name,h('button',{onClick:()=>enqueue([])},'清空等待队列'),uploadError?h('button',{onClick:()=>setUploadError(null)},'继续'):null):null,
       h('div', { className: 'vt-sr', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' }, announcement),
       h('header', { className: 'vt-header' },
         h('div', { className: 'vt-header-inner' },
@@ -947,6 +809,7 @@ function makePage(t, getLang) {
           h('span', { className: 'vt-pill' }, h(LockIcon, { size: 13 }), t('privacy'))))),
       h('div', { className: 'vt-scroll', ref: scrollRef },
         h('div', { className: 'vt-body' },
+          h(BatchPanel, { queue, batch, t, maxSize: server?.limits?.maxUploadBytes }),
           bannerError ? h('div', { className: 'vt-banner', role: 'alert', style: { marginBottom: 14 } },
             h('span', { className: 'vt-banner-icon' }, h(AlertIcon, { size: 15 })),
             h('span', { className: 'vt-banner-copy' }, localizedError(bannerError, t)),
@@ -968,10 +831,6 @@ function makePage(t, getLang) {
               h(RefreshIcon, { size: 13 }), t('pythonRuntimeRetry'))) : null,
           h('div', { className: `vt-layout ${hasHistory ? '' : 'no-history'}`.trim() },
             h('div', { className: 'vt-main', ref: mainRef, tabIndex: -1, 'aria-label': t('pageTitle') },
-              upload && currentId ? h('div', { className: 'vt-banner is-info', style: { marginBottom: 14, alignItems: 'center' } },
-                h('span', { className: 'vt-banner-icon' }, h(Spinner, { size: 15 })),
-                h('span', { className: 'vt-banner-copy' }, `${fmt(t, 'announce.uploading', { name: upload.fileName })} · ${Math.round(Number(upload.percent) || 0)}%`),
-                h('button', { type: 'button', className: 'vt-btn is-sm is-ghost', onClick: viewUpload }, t('viewUpload'))) : null,
               mainContent),
             hasHistory ? h(HistoryPanel, {
               jobs, currentId, t, confirmDeleteId,

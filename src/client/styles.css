@@ -542,3 +542,10 @@
 .vt-root .vt-feature{box-shadow:none;border-radius:10px}
 @container vt (max-width:780px){.vt-root .vt-layout{grid-template-columns:minmax(0,1fr);display:grid}.vt-root .vt-header-side{margin-left:0;justify-content:flex-start;gap:8px}.vt-root .vt-source-panel,.vt-root .vt-options-panel{padding:14px}.vt-root .vt-dropzone{flex-wrap:wrap}.vt-root .vt-field-grid,.vt-root .vt-feature-grid{grid-template-columns:1fr}.vt-root .vt-history{max-height:240px;position:static}.vt-root .vt-source-tab{padding:6px 10px}}
 
+
+.vt-root .vt-batch { padding: 14px 18px; margin-bottom: 14px; font-size: 13px; }
+.vt-root .vt-batch-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 34px; }
+.vt-root .vt-batch-row > :first-child { flex: 1 1 120px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.vt-root .vt-batch p, .vt-root .vt-batch small { margin: 5px 0; opacity: .76; font-size: 12px; }
+.vt-root .vt-batch :is(ol,ul) { overflow: auto; max-height: 145px; margin: 6px 0 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.vt-root .vt-batch li + li { border-top: 1px solid var(--dsw-alias-border-l1); }

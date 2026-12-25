@@ -1,7 +1,7 @@
 function ResultView({
   job, t, lang, tab, onTab, tabRefs, onTabKeyDown, copyState, onCopy,
   confirmDeleteId, onAskDelete, onCancelDelete, onConfirmDelete, deletingId, onNew,
-  onAiCorrect, onAiRevert, aiModelCatalog, aiModel, onAiModelChange, atCapacity, capacityMessage,
+  onAiCorrect, onAiRevert, aiModelCatalog, aiModel, onAiModelChange,
 }) {
   const [query,find]=useState('')
   const [first,scroll]=useState(0),[active,highlight]=useState(-1),[media,select]=useState(''),[study,show]=useState({})
@@ -161,9 +161,7 @@ function ResultView({
         h('a', { className: 'vt-btn is-ghost', href: `${exportBase}json&lang=${exportLang}`, download: `${fileStem(job.fileName)}${exportSuffix}.json` },
           t('resultExportJson')),
         h('span', { className: 'vt-spacer' }),
-        atCapacity
-          ? h('span', { className: 'vt-hint', role: 'status' }, capacityMessage)
-          : h('button', { type: 'button', className: 'vt-btn is-ghost', onClick: onNew }, h(PlusIcon, { size: 14 }), t('resultNew')))),
+        h('button', { type: 'button', className: 'vt-btn is-ghost', onClick: onNew }, h(PlusIcon, { size: 14 }), t('resultNew')))),
     warnings.length > 0 ? h('div', { className: 'vt-banner is-warn', role: 'status' },
       h('span', { className: 'vt-banner-icon' }, h(InfoIcon, { size: 15 })),
       h('div', { className: 'vt-banner-copy' },

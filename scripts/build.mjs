@@ -6,7 +6,7 @@ const read = path => readFileSync(new URL(path, root), 'utf8').replaceAll('\r\n'
 const pkg = JSON.parse(read('package.json'))
 const parts = [
   'setup.js', 'strings.js', 'styles.css', 'icons.js', 'presentation.js',
-  'preferences.js', 'picker.js', 'compose.js', 'results.js', 'history.js',
+  'preferences.js', 'picker.js', 'batch.js', 'compose.js', 'results.js', 'history.js',
   'page.js', 'plugin.inc',
 ]
 const quote = String.fromCharCode(96)

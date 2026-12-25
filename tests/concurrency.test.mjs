@@ -184,3 +184,114 @@ test('resume files and content hashes stay out of public job payloads',async()=>
  const job=publicJob({resumeSegments:['hidden'],contentKey:'hidden',segments:[]})
  assert.equal(JSON.stringify(job).includes('hidden'),false)
 })
+
+import vm from 'node:vm'
+
+const files = (...names) => names.map(name => ({ name, size: 12 }))
+const limits = { allowedExtensions: ['mp4', 'wav'], maxUploadBytes: 100, maxConcurrentJobs: 2 }
+function batchFixture() {
+  const source = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
+  const code = source.slice(source.indexOf('function createUploadQueue()'), source.indexOf('function BatchPanel('))
+  const runtime = { pythonReady: true, activeTranscriptions: 0 }
+  const sent = [], deleted = [], calls = []
+  let next, xhr, busy = false, offline = false
+  class Upload {
+    upload = {}
+    open() {}
+    setRequestHeader() {}
+    send(file) { xhr = this; sent.push(file.name) }
+    abort() { this.onabort() }
+  }
+  const queue = vm.runInNewContext(code + '\ncreateUploadQueue()', {
+    window: {}, AbortSignal, AbortController, XMLHttpRequest: Upload, API: '',
+    clearTimeout() { next = undefined },
+    setTimeout(fn) { next = fn },
+    fileExtension: name => name.split('.').pop(),
+    fetch: async url => { deleted.push(url) },
+    requestJson: async (url, init) => {
+      if (offline) throw Error('offline')
+      if (url === '/state') return { runtime, limits }
+      calls.push(JSON.parse(init.body))
+      if (busy) throw { code: 'BUSY' }
+      return { job: { id: String(calls.length) }, uploadUrl: '/file' }
+    },
+  })
+  const pump = async () => { assert.ok(next); const run = next; next = undefined; run(); await tick() }
+  const finish = async () => {
+    xhr.status = 201
+    xhr.responseText = JSON.stringify({ ok: true, job: { id: String(calls.length) } })
+    xhr.onload()
+    await tick()
+  }
+  return { runtime, sent, calls, deleted, queue, pump, finish, busy(v) { busy = v }, offline(v) { offline = v },
+    idle: () => !next, fail: async () => { xhr.onerror(); await tick() } }
+}
+
+test('20 files wait at capacity, preserve order and options, and continue without a mounted page', async () => {
+  const f = batchFixture()
+  const options = { language: 'zh', aiProofread: false }
+  const names = Array.from({ length: 20 }, (_, i) => i + '.mp4')
+  const leave = f.queue.subscribe(() => {})
+  f.runtime.activeTranscriptions = 2
+  f.queue.add(files(...names.slice(0, 15)), options, limits)
+  await f.pump()
+  assert.equal(f.calls.length, 0)
+  options.language = 'en'
+  f.queue.add(files(...names.slice(15)), options, limits)
+  leave()
+  f.runtime.activeTranscriptions = 1
+  for (let i = 0; i < 20; i++) {
+    await f.pump()
+    assert.equal(f.calls[i].options.language, i < 15 ? 'zh' : 'en')
+    assert.ok(f.idle(), 'no second transfer while an upload is active')
+    await f.finish()
+  }
+  assert.deepEqual(f.sent, names)
+  assert.ok(f.idle())
+})
+
+test('retry refused reservations and state reads, skip invalid files and never replay an ambiguous upload', async () => {
+  const f = batchFixture()
+  f.queue.add([...files('bad.txt','1.wav','2.mp4'), { name: 'empty.wav', size: 0 }, { name: 'huge.mp4', size: 101 }], {}, limits)
+  f.offline(true); await f.pump()
+  assert.equal(f.queue.snapshot().offline, true)
+  f.offline(false); f.busy(true); await f.pump()
+  assert.equal(f.queue.snapshot().pending.length, 2)
+  f.busy(false); await f.pump(); await f.fail()
+  await f.pump(); await f.finish()
+  assert.deepEqual(f.sent, ['1.wav', '2.mp4'])
+  assert.equal(f.queue.snapshot().failures.length, 4)
+  assert.equal(f.deleted.length, 1)
+  assert.ok(f.idle())
+})
+
+test('pause, remove, clear and cancel target only the selected work', async () => {
+  const f = batchFixture()
+  f.queue.add(files('a.mp4','b.mp4','c.mp4','d.mp4'), {}, limits)
+  await f.pump()
+  f.queue.toggle()
+  f.queue.remove(f.queue.snapshot().pending[0].id)
+  f.queue.cancel(); await tick()
+  assert.ok(f.idle())
+  assert.equal(f.deleted.length, 1)
+  f.queue.toggle(); await f.pump()
+  f.queue.clear()
+  assert.ok(f.queue.snapshot().upload)
+  await f.finish()
+  assert.deepEqual(f.sent, ['a.mp4','c.mp4'])
+  assert.equal(f.queue.snapshot().failures.length, 0)
+  assert.ok(f.idle())
+})
+
+test('history keeps the twentieth reserved job and prunes only on overflow', async () => {
+  const source = fs.readFileSync(path.join(root, 'index.js'), 'utf8')
+  const jobs = new Map(Array.from({ length: 20 }, (_, i) => [i, { id: i, createdAt: String(i).padStart(2,'0') }]))
+  const code = source.slice(source.indexOf('async function pruneHistory('),source.indexOf('// Also clear ancient orphan'))
+  const prune = vm.runInNewContext(code + '}\npruneHistory', { jobs, settings: { historyLimit: 20 }, activeRuns: new Map(), removeJobDirectory: async () => {} })
+  await prune(19)
+  assert.equal(jobs.size, 20)
+  jobs.set(20, { id: 20 })
+  await prune(20)
+  assert.equal(jobs.size, 20)
+  assert.equal(jobs.has(0), false)
+})

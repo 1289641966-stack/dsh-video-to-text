@@ -18,8 +18,8 @@ function ComposeView({
   const [intervalText, setIntervalText] = useState(() => String(prefs.ocrIntervalSeconds ?? 8))
   const mode = prefs.mode === 'url' ? 'url' : 'file'
   const isUrl = mode === 'url'
-  const blocked = !server?.runtime?.pythonReady || Boolean(busy) || Boolean(linkSubmitting)
-  const capacityMessage = fmt(t, 'uploadBusy', { max: maxConcurrent })
+  const blocked = !server?.runtime?.pythonReady || (isUrl && busy) || Boolean(linkSubmitting)
+  const capacityMessage = fmt(t, isUrl ? 'uploadBusy' : 'batchFull', { max: maxConcurrent })
   const runningMessage = fmt(t, 'uploadConcurrent', { running: runningCount, max: maxConcurrent })
   const canConfigure = !blocked
   const canUpload = !blocked && !isUrl
@@ -281,42 +281,6 @@ function localizedUploadError(error, t, maxSize) {
   return localizedError(error, t)
 }
 
-function UploadView({ upload, t, onCancel }) {
-  const percent = Math.max(0, Math.min(100, Number(upload.percent) || 0))
-  return h(React.Fragment, null,
-    h('section', { className: 'vt-card vt-card-pad', 'aria-labelledby': 'vt-upload-title' },
-      h('div', { className: 'vt-job-top' },
-        h('span', { className: 'vt-file-tile' }, fileIcon(upload.fileName)),
-        h('div', { className: 'vt-job-heading' },
-          h('h2', { id: 'vt-upload-title' }, upload.fileName),
-          h('div', { className: 'vt-meta-row' },
-            h('span', { className: 'vt-chip' }, fmt(t, 'jobMetaSize', { value: formatBytes(upload.fileSize) })),
-            h('span', { className: 'vt-chip' }, t('status.uploading'))
-          )
-        )
-      ),
-      h('div', { style: { marginTop: 20 } },
-        h('div', { className: 'vt-progress-title' },
-          h('div', null,
-            h('h2', { style: { fontSize: 15 } }, t('runningUploadTitle')),
-            h('p', { className: 'vt-progress-sub' }, percent >= 99.5 ? t('uploadProcessing') : t('uploadStarting'))
-          ),
-          h('span', { className: 'vt-progress-num' }, `${Math.round(percent)}%`)
-        ),
-        h('div', {
-          className: 'vt-progress-track', role: 'progressbar', 'aria-label': t('runningUploadTitle'),
-          'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(percent),
-        }, h('div', { className: 'vt-progress-fill', style: { width: `${percent}%` } })),
-        h('div', { className: 'vt-upload-actions' },
-          h('p', { className: 'vt-history-note' }, t('stage.uploading')),
-          h('button', { type: 'button', className: 'vt-btn is-danger', onClick: onCancel },
-            h(XIcon, { size: 14 }), t('runningUploadCancel'))
-        )
-      )
-    )
-  )
-}
-
 function RunningView({ job, t, cancelling, cancelError, onCancel }) {
   const progress = job.progress || {}
   const percent = Math.max(0, Math.min(100, Number(progress.percent) || 0))
@@ -372,7 +336,7 @@ function RunningView({ job, t, cancelling, cancelError, onCancel }) {
       note))
 }
 
-function FailureView({ job, cancelled, t, onPickAgain, atCapacity, capacityMessage }) {
+function FailureView({ job, cancelled, t, onPickAgain }) {
   const errorText = job.error ? localizedError(job.error, t) : ''
   return h('section', { className: 'vt-card vt-card-pad', role: 'alert' },
     h('div', { className: 'vt-job-top' },
@@ -385,9 +349,7 @@ function FailureView({ job, cancelled, t, onPickAgain, atCapacity, capacityMessa
       h('h2', null, cancelled ? t('cancelledTitle') : t('failedTitle')),
       h('p', null, cancelled ? t('cancelledDesc') : (errorText || t('error.UNKNOWN'))),
       !cancelled && errorText ? h('p', { style: { opacity: .9 } }, t('failedHint')) : null,
-      atCapacity
-        ? h('p', { className: 'vt-hint', role: 'status', style: { marginTop: 5 } }, capacityMessage)
-        : h('button', { type: 'button', className: 'vt-btn is-primary', onClick: onPickAgain, style: { marginTop: 5 } }, h(PlusIcon, { size: 14 }), t('pickAgain'))))
+      h('button', { type: 'button', className: 'vt-btn is-primary', onClick: onPickAgain, style: { marginTop: 5 } }, h(PlusIcon, { size: 14 }), t('pickAgain'))))
 }
 
 function fileIcon(name) {
