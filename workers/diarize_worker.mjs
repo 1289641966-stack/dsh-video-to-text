@@ -1,3 +1,4 @@
+import {fastPair} from '../lib/fast-pair.js'
 import {separateLong} from '../lib/long-diarization.js'
 import {lengthOf,readSamples} from '../lib/pcm.js'
 /**
@@ -70,10 +71,16 @@ function main() {
   const mb=Number(config.sampleMB)||256
   emit({ type: 'progress', percent: 15, phase: 'process' })
   const processStartedAt = performance.now()
-  const rawSegments = totalSamples*4<=mb*1048576
+  let fast=null
+  if(config.numClusters===2 && config.intervals){
+    try{fast=fastPair(config,totalSamples,sherpa,
+      fraction=>emit({type:'progress',percent:15+fraction*80,phase:'process'}))}
+    catch { /* The regular model handles unsupported runtimes or unsuitable input. */ }
+  }
+  const rawSegments = fast || (totalSamples*4<=mb*1048576
     ? diarizer.process(readSamples(config.pcmPath,totalSamples,mb))
     : separateLong(config.pcmPath,totalSamples,mb,samples=>diarizer.process(samples),
-        fraction=>emit({type:'progress',percent:15+fraction*83,phase:'process'}),config.numClusters)
+        fraction=>emit({type:'progress',percent:15+fraction*83,phase:'process'}),config.numClusters))
   const processSeconds = (performance.now() - processStartedAt) / 1000
   const segments = (Array.isArray(rawSegments) ? rawSegments : [])
     .filter(segment => segment && Number.isFinite(Number(segment.start)) && Number.isFinite(Number(segment.end)))
@@ -88,6 +95,7 @@ function main() {
   const result = {
     segments,
     speakerCount,
+    fastPair:Boolean(fast),
     sampleRate: diarizer.sampleRate,
     durationSeconds: round(totalSamples / SAMPLE_RATE),
     inferenceSeconds: Math.round((performance.now() - startedAt) / 100) / 10,

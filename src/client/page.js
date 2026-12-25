@@ -552,6 +552,7 @@ function makePage(t, getLang, queue) {
         language: links ? prefs.urlLanguage : prefs.localLanguage, ocr: Boolean(links ? prefs.urlOcr : prefs.localOcr),
         ocrIntervalSeconds: prefs.ocrIntervalSeconds, glossary: prefs.terms || '',
         diarize: Boolean(links ? prefs.urlDiarize : prefs.localDiarize),
+        fastPair: prefs.fastPair === true,
         diarizeSpeakers: Number(prefs.diarizeSpeakers) || 0,
         aiProofread: Boolean(aiProofread),
         aiInstructions: prefs.aiInstructions || '',

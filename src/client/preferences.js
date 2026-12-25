@@ -104,6 +104,7 @@ function readStoredPrefs() {
       urlOcr,
       urlDiarize,
       diarizeSpeakers,
+      fastPair: value.fastPair === true && diarizeSpeakers === 2,
       localAiProofread,
       urlAiProofread,
       aiInstructions: typeof value.aiInstructions === 'string' ? value.aiInstructions.slice(0, 1200) : '',

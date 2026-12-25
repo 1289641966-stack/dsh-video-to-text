@@ -43,3 +43,34 @@ test('long interviews reuse reference ranges despite swapped labels and strip re
   assert.equal(result.at(-1).end,120)
   assert.throws(()=>separateLong(file,121*rate,4,()=>[]),/截断/)
 })
+
+import {clusterPair,fastPair} from '../lib/fast-pair.js'
+test('fast interview clustering keeps short replies and reuses labels across distant turns',()=>{
+ const spans=[0,1,0,1,1,0].map((id,i)=>({start:i*5,end:i*5+(i===4 ? .7 : 3),v:Float32Array.from(id?[1,0]:[0,1])}))
+ const result=clusterPair(spans)
+ assert.equal(result.length,6)
+ assert.deepEqual(result.map(r=>+(r.speaker!==result[0].speaker)),[0,1,0,1,1,0])
+ assert.equal(result[4].end,20.7)
+ assert.ok(result.every(r=>!('v' in r)))
+ assert.equal(clusterPair(spans.slice(0,2)),null)
+ assert.equal(clusterPair(spans.map(r=>({...r,v:spans[0].v}))),null)
+})
+test('fast interview audio is bounded, time-aligned and falls back on missing capability',t=>{
+ const root=fs.mkdtempSync(join(tmpdir(),'pair-'))
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
+ const file=join(root,'test')
+ fs.writeFileSync(file,Buffer.alloc(32000*24))
+ const config={pcmPath:file,intervals:[[0,9],[10,14],[15,19],[20,24]]}
+ assert.equal(fastPair(config,24*16000,{},()=>{}),null)
+ let count=0
+ class SpeakerEmbeddingExtractor{
+   createStream(){return {acceptWaveform({samples}){assert.ok(samples.length<=64000)},inputFinished(){}}}
+   isReady(){return true}
+   compute(){return Float32Array.from(count++%2?[1,0]:[0,1])}
+ }
+ const result=fastPair(config,24*16000,{SpeakerEmbeddingExtractor},()=>{})
+ assert.equal(result.length,5)
+ assert.equal(result.at(-1).end,24)
+ assert.equal(result[1].start,4.5)
+ assert.equal(fastPair({...config,intervals:[[0,101],...config.intervals]},24*16000,{SpeakerEmbeddingExtractor},()=>{}),null)
+})

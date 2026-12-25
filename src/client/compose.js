@@ -222,14 +222,16 @@ function ComposeView({
             h('span', { className: 'vt-field-label' }, t('diarizeSpeakers')),
             h('span', { className: 'vt-select-wrap' },
               h('select', {
-                className: 'vt-select', value: String(prefs.diarizeSpeakers || 0),
+                className: 'vt-select', value: prefs.fastPair ? 'pair' : String(prefs.diarizeSpeakers || 0),
                 disabled: !canConfigure || !currentDiarize,
-                onChange: event => onPrefChange({ diarizeSpeakers: Number(event.target.value) }),
+                onChange: event => onPrefChange({ fastPair: event.target.value === 'pair', diarizeSpeakers: event.target.value === 'pair' ? 2 : Number(event.target.value) }),
               }, [
                 h('option', { key: 'auto', value: '0' }, t('diarizeSpeakersAuto')),
+                h('option', { key: 'pair', value: 'pair' }, t('fastPair')),
                 ...[1, 2, 3, 4, 5, 6, 8].map(n => h('option', { key: n, value: String(n) }, fmt(t, 'diarizeSpeakersN', { n }))),
               ]),
               h('span', { className: 'vt-select-chev', 'aria-hidden': true }, h(ChevronIcon, { size: 13 })))) : null,
+          currentDiarize && prefs.fastPair ? h('small',{className:'vt-hint'},t('fastPairHint')) : null,
           h('div', { className: 'vt-switch-field' },
             h('span', { className: 'vt-field-label' }, t('aiOptionTitle')),
             h('div', { className: 'vt-switch-row' },

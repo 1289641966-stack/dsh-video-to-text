@@ -294,6 +294,7 @@ function permissionsForOptions(options, settings) {
     ocrIntervalSeconds: boundedNumber(options.ocrIntervalSeconds, settings.defaultOcrIntervalSeconds, 0.01, 86400),
     glossary: normalizeGlossary(options.glossary),
     diarize: options.diarize === true,
+    ...(options.diarize === true && options.fastPair === true && Number(options.diarizeSpeakers) === 2 ? {fastPair:true} : {}),
     diarizeSpeakers: boundedNumber(options.diarizeSpeakers, 0, 0, 8, { integer: true }),
     aiProofread: options.aiProofread === true,
     aiInstructions: normalizeAiInstructions(options.aiInstructions),
@@ -1109,6 +1110,8 @@ export function apply(ctx, config = {}) {
       pcmPath,
       sampleMB: Math.min(lowMemory()?64:512,Math.floor(resources().memory().mb/4)),
       outputPath,
+      ...(job.options.fastPair && job.segments?.length && job.segments.length<=50000
+        ? {intervals:job.segments.map(s=>[s.start,s.end])} : {}),
       segmentationModel: path.join(settings.diarizationModelDir, 'segmentation.onnx'),
       embeddingModel: path.join(settings.diarizationModelDir, 'embedding.onnx'),
       threads: lowMemory()?1:settings.threads,
@@ -1143,7 +1146,7 @@ export function apply(ctx, config = {}) {
       turns,
       speakerCount: new Set(turns.map(turn => turn.speaker)).size,
       inferenceSeconds: Number(result.inferenceSeconds) || 0,
-      engine: 'sherpa-onnx OfflineSpeakerDiarization',
+      engine: result.fastPair ? 'CAM++ fast pair' : 'sherpa-onnx OfflineSpeakerDiarization',
     }
   }
 
@@ -1841,6 +1844,7 @@ export function apply(ctx, config = {}) {
       ocr: url.searchParams.get('ocr') !== '0' && url.searchParams.get('ocr') !== 'false',
       ocrIntervalSeconds: url.searchParams.get('interval'),
       diarize: url.searchParams.get('diarize') === '1',
+      fastPair: url.searchParams.get('fastPair') === '1',
       diarizeSpeakers: url.searchParams.get('diarizeSpeakers'),
       aiProofread: url.searchParams.get('aiProofread') === '1',
       aiInstructions: url.searchParams.get('aiInstructions'),
@@ -1940,6 +1944,7 @@ export function apply(ctx, config = {}) {
       ocrIntervalSeconds: rawOptions.ocrIntervalSeconds ?? rawOptions.interval,
       glossary: rawOptions.glossary,
       diarize: rawOptions.diarize === true,
+      fastPair: rawOptions.fastPair === true,
       diarizeSpeakers: rawOptions.diarizeSpeakers,
       aiProofread: rawOptions.aiProofread === true,
       aiInstructions: rawOptions.aiInstructions,
@@ -2065,6 +2070,7 @@ export function apply(ctx, config = {}) {
       ocrIntervalSeconds: rawOptions.ocrIntervalSeconds ?? rawOptions.interval,
       glossary: rawOptions.glossary,
       diarize: rawOptions.diarize === true,
+      fastPair: rawOptions.fastPair === true,
       diarizeSpeakers: rawOptions.diarizeSpeakers,
       aiProofread: rawOptions.aiProofread === true,
       aiInstructions: rawOptions.aiInstructions,

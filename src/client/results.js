@@ -139,6 +139,7 @@ function ResultView({
         job.language ? h('span', { className: 'vt-chip' }, fmt(t, 'resultMetaLanguage', { value: languageLabel(job.language, t) })) : null,
         stats.totalChars ? h('span', { className: 'vt-chip' }, fmt(t, 'resultMetaWords', { n: stats.totalChars })) : null,
         cues.length ? h('span', { className: 'vt-chip' }, fmt(t, 'resultMetaSpeech', { n: cues.length })) : null,
+        job.options?.fastPair && job.diarization?.applied ? h('span',{className:'vt-chip'},t(job.diarization.engine==='CAM++ fast pair'?'fastPair':'fastFallback')) : null,
         dialogue ? h('span', { className: 'vt-chip' }, fmt(t, 'diarizeCount', { n: speakerCount })) : null,
         blocks.length ? h('span', { className: 'vt-chip' }, fmt(t, 'resultMetaOcr', { n: blocks.length })) : null,
         cleaningInfo ? h('span', { className: 'vt-chip' }, fmt(t, 'resultCleaningSummary', { details: cleaningInfo })) : null),
