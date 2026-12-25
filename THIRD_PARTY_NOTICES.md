@@ -83,3 +83,7 @@ Dependencies include
 These tools are used only to process links or temporary media that the user
 chooses. Review the terms of the platform you use and only download content
 that you are permitted to process.
+
+## Timing prior ami-timing-3
+
+The timing coefficients and aggregate evaluation in lib/boundary-model.js are derived from the AMI Meeting Corpus, AMI Consortium / AMI project, [manual annotations 1.6.2 and automatic annotations 1.5.1](https://groups.inf.ed.ac.uk/ami/download/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the [original licence](https://groups.inf.ed.ac.uk/ami/corpus/license.shtml). Changes include timeline grouping, duration and gap features, logistic fitting and statistical evaluation. No original recordings, text, names or voice embeddings are distributed. No endorsement is implied. The generated model is offered under CC BY 4.0. See training/README.md in the source repository.

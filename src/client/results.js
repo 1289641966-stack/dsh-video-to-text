@@ -1,5 +1,5 @@
 function ResultView({
-  job, t, lang, tab, onTab, tabRefs, onTabKeyDown, copyState, onCopy,
+  job, onRestored, t, lang, tab, onTab, tabRefs, onTabKeyDown, copyState, onCopy,
   confirmDeleteId, onAskDelete, onCancelDelete, onConfirmDelete, deletingId, onNew,
   onAiCorrect, onAiRevert, aiModelCatalog, aiModel, onAiModelChange,
 }) {
@@ -116,6 +116,7 @@ function ResultView({
         h('button', { type: 'button', className: 'vt-btn is-sm', onClick: () => onAiCorrect(aiInstructions) },
           h(DocIcon, { size: 14 }), aiFailure ? t('aiRetry') : t('aiButton')))) : null)
   return h(React.Fragment, null,
+    h(LearningPanel,{key:job.id+String(aiApplied),job,onRestored}),
     job.options?.illustrated ? h(IllustratedReport, { key:job.id, job, catalog:aiModelCatalog }) : null,
     h('details',{style:{padding:10}},h('summary',null,(job.cached?'复用已完成结果 · ':job.resumed?'已续跑 '+job.resumed+' 段 · ':'')+'学习工具与双语字幕'),
       linkOut('translate-excel',cues.length?'翻译字幕并整理生词':'翻译画面文字',()=>({name:cues.length?'字幕.srt':'画面文字.txt',text:cues.length?subtitleText(false):blocks.map(b=>b.text).join('\n')})),

@@ -225,7 +225,7 @@ function EnvironmentCheck() {
           h('div',{style:{display:'flex',justifyContent:'space-between',gap:12}},labels[item.label]||item.label,h('span',{style:{color:item.ok?'var(--dsw-alias-state-success-primary)':'var(--dsw-alias-state-warn-primary)'}},item.ok?tr('通过','OK'):tr('待处理','Check'))),
           !item.ok?h('div',{style:muted},fixes[item.help]):null)),
         h('p',{style:muted},tr('仅检查本机组件与路径。账号、模型调用和网络连接未测试。','Local components and paths only. Accounts, inference and network access are untested.'))):null),
-      h(ResourcePanel),h('button',{type:'button',disabled:busy,onClick:check,style:btn},tr('重新检查','Check again'))))
+      h(LearningPanel),h(ResourcePanel),h('button',{type:'button',disabled:busy,onClick:check,style:btn},tr('重新检查','Check again'))))
 }
 
 function activeJobIdsFromState(state) {
@@ -691,7 +691,7 @@ function makePage(t, getLang, queue) {
         h('p', null, t('loadingState')))
     } else if (currentJob.status === 'completed') {
       mainContent = h(ResultView, {
-        job: currentJob, t, lang, tab, onTab, tabRefs, onTabKeyDown, copyState, onCopy: copy,
+        job: currentJob, onRestored:job=>{ if(currentIdRef.current===job.id)setCurrentJob(job); refreshServer(true) }, t, lang, tab, onTab, tabRefs, onTabKeyDown, copyState, onCopy: copy,
         confirmDeleteId, onAskDelete: setConfirmDeleteId, onCancelDelete: () => setConfirmDeleteId(null),
         onConfirmDelete: deleteJob, deletingId, onNew: openCompose,
         onAiCorrect: startAiCorrection, onAiRevert: revertAiCorrection,

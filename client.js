@@ -3186,8 +3186,47 @@ window.__ModuleLoader__.load({
           message && h('p',{role:'alert'},message)))
     }
 
+    function LearningPanel({job,onRestored}={}) {
+      const [data,show]=useState(null),[busy,wait]=useState(false),[note,tell]=useState('')
+      const review=job?.aiCorrection?.applied ? [] : job?.learning?.review || []
+      const edits=job?.learning?.edits || []
+      const id=job?.id
+      async function request(action) {
+        if (busy) return
+        if (action==='reset'&&!window.confirm('停止使用目前所有历史样本，保留文稿，从下一次 AI 校对重新积累。继续？'))return
+        if (action==='rollback'&&!window.confirm('排除最新一条有效学习样本并重新计算，已生成的文稿保持不变。继续？'))return
+        wait(true);tell('')
+        try{
+          const r=await requestJson(API+'/learning'+(id?'?id='+id:''),action?{
+            method:'POST',headers:{'content-type':'application/json','x-dsh-local':'1'},
+            body:JSON.stringify({action,id,revision:data?.revision})
+          }:undefined)
+          show(r.learning)
+          if(r.job)onRestored?.(r.job)
+        }catch(e){tell(e.message)}finally{wait(false)}
+      }
+      const button=(text,action,disabled=false)=>h('button',{type:'button',className:'vt-btn is-sm',disabled:busy||disabled,onClick:()=>request(action)},text)
+      return h('details',{className:'vt-card vt-illustrated',onToggle:e=>{if(e.currentTarget.open)request()}},
+        h('summary',null,'本机纠错学习',edits.length?' · 已修正 '+edits.length+' 句':'',review.length?' · '+review.length+' 处待复核':''),
+        h('div',{role:'status'},busy?'更新中…':note),
+        data?h(React.Fragment,null,
+          h('p',null,data.broken?'设置异常，学习已停用。请重置。':(data.enabled?'已启用':'已暂停')+' · '+data.videos+' 条独立样本 · '+data.boundaries+' 个说话人边界 · '+data.switches+' 个换人判断变化'),
+          h('p',null,'文字规则 '+data.rules+' 条生效，候选 '+data.candidates+' 条 · 说话人合并规则 '+data.bins+' 条 · 最小重叠 '+data.overlap+' 秒'),
+          h('small',null,'仅使用保留的校对记录。删除、撤销或历史清理会移除对应贡献。无需声纹或额外模型调用。'),
+          h('div',{className:'vt-batch-row'},
+            button(data.enabled?'暂停应用':'恢复应用',data.enabled?'pause':'resume',data.broken),
+            button('回滚最近样本','rollback',!data.latest),button('重置学习','reset'),button('刷新')),
+          data.eligible?h('div',{className:'vt-batch-row'},
+            h('span',null,'本篇 · '+({auto:'自动',trust:'人工确认',ignore:'已排除'}[data.vote])),
+            button('确认校对可靠','trust'),button('排除本篇','ignore'),button('恢复自动','auto')):null,
+          edits.length&&!job.aiCorrection?.applied?button('撤销本篇自动修正','undo'):null,
+          review.length?h('p',null,'以下仅提示复核，英文会议训练的时间模型不能确认人物身份。'):null,
+          review.map(r=>h('p',{key:r.i},formatClock(job.cues[r.i]?.start)+' · '+(r.possibleSwitch?'可能换人':'可能是同一人')+'　'+String(job.cues[r.i]?.text||'').slice(0,65))),
+          h('small',null,data.base+' · 本机版本 '+data.revision)):null)
+    }
+
     function ResultView({
-      job, t, lang, tab, onTab, tabRefs, onTabKeyDown, copyState, onCopy,
+      job, onRestored, t, lang, tab, onTab, tabRefs, onTabKeyDown, copyState, onCopy,
       confirmDeleteId, onAskDelete, onCancelDelete, onConfirmDelete, deletingId, onNew,
       onAiCorrect, onAiRevert, aiModelCatalog, aiModel, onAiModelChange,
     }) {
@@ -3304,6 +3343,7 @@ window.__ModuleLoader__.load({
             h('button', { type: 'button', className: 'vt-btn is-sm', onClick: () => onAiCorrect(aiInstructions) },
               h(DocIcon, { size: 14 }), aiFailure ? t('aiRetry') : t('aiButton')))) : null)
       return h(React.Fragment, null,
+        h(LearningPanel,{key:job.id+String(aiApplied),job,onRestored}),
         job.options?.illustrated ? h(IllustratedReport, { key:job.id, job, catalog:aiModelCatalog }) : null,
         h('details',{style:{padding:10}},h('summary',null,(job.cached?'复用已完成结果 · ':job.resumed?'已续跑 '+job.resumed+' 段 · ':'')+'学习工具与双语字幕'),
           linkOut('translate-excel',cues.length?'翻译字幕并整理生词':'翻译画面文字',()=>({name:cues.length?'字幕.srt':'画面文字.txt',text:cues.length?subtitleText(false):blocks.map(b=>b.text).join('\n')})),
@@ -3765,7 +3805,7 @@ window.__ModuleLoader__.load({
               h('div',{style:{display:'flex',justifyContent:'space-between',gap:12}},labels[item.label]||item.label,h('span',{style:{color:item.ok?'var(--dsw-alias-state-success-primary)':'var(--dsw-alias-state-warn-primary)'}},item.ok?tr('通过','OK'):tr('待处理','Check'))),
               !item.ok?h('div',{style:muted},fixes[item.help]):null)),
             h('p',{style:muted},tr('仅检查本机组件与路径。账号、模型调用和网络连接未测试。','Local components and paths only. Accounts, inference and network access are untested.'))):null),
-          h(ResourcePanel),h('button',{type:'button',disabled:busy,onClick:check,style:btn},tr('重新检查','Check again'))))
+          h(LearningPanel),h(ResourcePanel),h('button',{type:'button',disabled:busy,onClick:check,style:btn},tr('重新检查','Check again'))))
     }
 
     function activeJobIdsFromState(state) {
@@ -4231,7 +4271,7 @@ window.__ModuleLoader__.load({
             h('p', null, t('loadingState')))
         } else if (currentJob.status === 'completed') {
           mainContent = h(ResultView, {
-            job: currentJob, t, lang, tab, onTab, tabRefs, onTabKeyDown, copyState, onCopy: copy,
+            job: currentJob, onRestored:job=>{ if(currentIdRef.current===job.id)setCurrentJob(job); refreshServer(true) }, t, lang, tab, onTab, tabRefs, onTabKeyDown, copyState, onCopy: copy,
             confirmDeleteId, onAskDelete: setConfirmDeleteId, onCancelDelete: () => setConfirmDeleteId(null),
             onConfirmDelete: deleteJob, deletingId, onNew: openCompose,
             onAiCorrect: startAiCorrection, onAiRevert: revertAiCorrection,

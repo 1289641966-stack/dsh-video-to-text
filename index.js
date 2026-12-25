@@ -1,5 +1,6 @@
 import {measured,withTask,resources} from './lib/resources.js'
 import {childFiles} from './lib/backup.js'
+import {createLearner} from './lib/learning-store.js'
 import {illustrate} from './lib/illustrated.js'
 import {ask} from './lib/model.js'
 import {createHash} from 'node:crypto'
@@ -318,6 +319,7 @@ export function apply(ctx, config = {}) {
   const settings = resolveSettings(config)
   const cleanupOnUninstall = trackNativeUninstall(ctx, '@local/dsh-video-to-text')
   const jobs = new Map()
+  const learner = createLearner(settings.stateDir,jobs)
   const illustrations = new Map()
   const uploadSessions = new Map()
   const saveTimers = new Map()
@@ -1260,6 +1262,27 @@ export function apply(ctx, config = {}) {
     }
   }
 
+  function renderLearned(job, undo=false) {
+    const edits=job.learning.edits
+    if (!edits.length) return
+    for(const e of edits){
+      const cue=job.cues[e.i]
+      cue.text=undo?e.text:e.replacement
+      const id=undo?e.speaker:e.label
+      if(id!=null)cue.speaker=id
+    }
+    if(undo){
+      job.segments=job.learning.segments
+      delete job.learning
+    }else{
+      job.learning.segments=job.segments
+      job.segments=job.cues.map(c=>({...c}))
+    }
+    job.paragraphs=job.diarization?.applied?buildDialogueParagraphs(job.cues):buildParagraphs(job.cues)
+    job.text=joinParagraphs(job.paragraphs)
+    updateOverallStats(job)
+  }
+
   function updateOverallStats(job) {
     const speechChars = job.text.length
     const ocrChars = (job.ocr?.blocks || []).reduce((sum, block) => sum + String(block.text || '').length, 0)
@@ -1705,14 +1728,22 @@ export function apply(ctx, config = {}) {
       }
       job.cues = buildCues(job.segments, { maxChars: 56 })
       if (job.diarization?.applied && Array.isArray(job.diarization.turns) && job.diarization.turns.length > 0) {
-        job.cues = assignSpeakersToCues(job.cues, job.diarization.turns)
-        job.segments = assignSpeakersToCues(job.segments, job.diarization.turns)
+        const status=learner.status()
+        const overlap=status.enabled && !job.options.aiProofread && !job.options.diarizeSpeakers ? status.overlap : .15
+        job.cues = assignSpeakersToCues(job.cues, job.diarization.turns, {minOverlapSeconds:overlap})
+        job.diarization.alignmentOverlap=overlap
+        job.segments = assignSpeakersToCues(job.segments, job.diarization.turns, {minOverlapSeconds:overlap})
         job.paragraphs = buildDialogueParagraphs(job.cues)
       } else {
         job.paragraphs = buildParagraphs(job.cues)
       }
       job.text = joinParagraphs(job.paragraphs)
       updateOverallStats(job)
+      const prediction=learner.predict(job)
+      if(prediction.edits.length || prediction.review.length){
+        job.learning=prediction
+        renderLearned(job)
+      }
       const computedSpeechSeconds = Array.isArray(job.segments)
         ? job.segments.reduce((total, segment) => total + Math.max(0, (Number(segment.end) || 0) - (Number(segment.start) || 0)), 0)
         : 0
@@ -1783,9 +1814,14 @@ export function apply(ctx, config = {}) {
     job.contentKey=hash.digest('hex')
     const matching=[...jobs.values()].filter(x=>x!==job&&x.contentKey===job.contentKey)
     const prior=matching.find(x=>x.status==='completed'&&!x.aiCorrection?.applied&&x.aiCorrection?.status!=='processing')
-    if(prior&&!job.options.aiProofread&&!job.options.illustrated){
+    if(prior&&!prior.learning?.edits?.length && !(prior.diarization?.alignmentOverlap && prior.diarization.alignmentOverlap!==.15) && !job.options.aiProofread&&!job.options.illustrated){
       const copy=structuredClone(prior)
       for(const field of ['media','segments','cues','paragraphs','text','stats','ocr','cleaning','warnings','language','diarization'])job[field]=copy[field]
+      const prediction=learner.predict(job)
+      if(prediction.edits.length || prediction.review.length){
+        job.learning=prediction
+        renderLearned(job)
+      }
       Object.assign(job,{cached:true,status:'completed',stage:'done',completedAt:nowIso(),progress:{stage:'done',percent:100,stagePercent:100}})
       await saveNow(job)
       await removeWorkArtifacts(job.id)
@@ -2147,6 +2183,29 @@ export function apply(ctx, config = {}) {
     }
     await ensureLoaded()
 
+    if (pathname === API_PREFIX+'/learning') {
+      if(request.method==='GET')return sendJson(response,200,{ok:true, learning:learner.status(url.searchParams.get('id'))})
+      if(request.method!=='POST')throw methodNotAllowed(request.method,'GET, POST')
+      if(request.headers['x-dsh-local']!=='1')throw new PluginError('INVALID_REQUEST','请从插件操作',400)
+      const data=await readJsonBody(request,2048)
+      if(data?.action==='undo'){
+        const job=jobs.get(data.id)
+        if(!job?.learning?.edits?.length || activeRuns.has(job.id) || job.aiCorrection?.applied || job.status!=='completed')
+          throw new PluginError('BUSY','请先完成或还原 AI 校对。',409)
+        const restored=structuredClone(job)
+        renderLearned(restored,true)
+        const run={done:null,controller:new AbortController()}
+        activeRuns.set(job.id,run)
+        try {
+          run.done=saveNow(restored)
+          await run.done
+          jobs.set(job.id,restored)
+          return sendJson(response,200,{ok:true,job:publicJob(restored),learning:learner.status(job.id)})
+        }finally{activeRuns.release(job.id,run)}
+      }
+      return sendJson(response,200,{ok:true,learning:learner.update(data||{})})
+    }
+
     if (pathname === API_PREFIX + '/runtime/install' || pathname === API_PREFIX + '/runtime/rebuild') {
       if (request.method !== 'POST') throw methodNotAllowed(request.method, 'POST')
       request.resume()
@@ -2333,7 +2392,7 @@ export function apply(ctx, config = {}) {
     let speech = false
     try { speech = Boolean(resolveSherpaModule()) } catch { /* optional host component */ }
     add('speech',speech,'speech')
-  },()=>childFiles(settings.jobsDir,/^[a-f0-9]{16}$/,'job.json'))
+  },async()=>({...await childFiles(settings.jobsDir,/^[a-f0-9]{16}$/,'job.json'),learning:path.join(settings.stateDir,'learning-controls.json')}))
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
     path: API_PREFIX,
