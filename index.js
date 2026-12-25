@@ -1,5 +1,6 @@
 import {measured,withTask,resources} from './lib/resources.js'
 import {childFiles} from './lib/backup.js'
+import {illustrate} from './lib/illustrated.js'
 import {ask} from './lib/model.js'
 import {createHash} from 'node:crypto'
 import {createReadStream} from 'node:fs'
@@ -288,6 +289,7 @@ function normalizeAiInstructions(raw) {
 function permissionsForOptions(options, settings) {
   return {
     language: SUPPORTED_LANGUAGES.has(options.language) ? options.language : 'auto',
+    ...(options.illustrated === true ? { illustrated: true } : {}),
     ocr: options.ocr !== false,
     ocrIntervalSeconds: boundedNumber(options.ocrIntervalSeconds, settings.defaultOcrIntervalSeconds, 0.01, 86400),
     glossary: normalizeGlossary(options.glossary),
@@ -316,6 +318,7 @@ export function apply(ctx, config = {}) {
   const settings = resolveSettings(config)
   const cleanupOnUninstall = trackNativeUninstall(ctx, '@local/dsh-video-to-text')
   const jobs = new Map()
+  const illustrations = new Map()
   const uploadSessions = new Map()
   const saveTimers = new Map()
   const saveChains = new Map()
@@ -402,6 +405,7 @@ export function apply(ctx, config = {}) {
   }
 
   async function removeJobDirectory(jobId) {
+    illustrations.get(jobId)?.abort()
     const timer = saveTimers.get(jobId)
     if (timer) {
       clearTimeout(timer)
@@ -570,6 +574,7 @@ export function apply(ctx, config = {}) {
             provider,
             providerName: String(providerInfo?.name || provider),
             model,
+            vision: item?.inputModalities?.includes('image') === true,
             name: String(item?.name || model),
             description: typeof item?.description === 'string' ? item.description.slice(0, 240) : '',
           })
@@ -1593,7 +1598,7 @@ export function apply(ctx, config = {}) {
           }
           job.warnings.push({ code: 'SUBTITLES_FALLBACK', message: '没有可用的平台字幕，已使用本地 ASR 兜底。' })
         }
-        if (job.options.ocr && hasVideo && !videoForOcr) {
+        if ((job.options.ocr || job.options.illustrated) && hasVideo && !videoForOcr) {
           try {
             const downloadedVideo = await runUrlDownload(job, workDir, 'video', null, signal)
             const probed = await probeMediaFile(downloadedVideo, signal)
@@ -1612,7 +1617,7 @@ export function apply(ctx, config = {}) {
         hasVideo = Boolean(probe.hasVideo)
         beginStage(job, 'probe', 100)
         const hasAudio = Boolean(probe.hasAudio)
-        if (!hasAudio && !(job.options.ocr && hasVideo)) {
+        if (!hasAudio && !((job.options.ocr || job.options.illustrated) && hasVideo)) {
           throw new PluginError('NO_TRANSCRIBABLE_CONTENT', '没有检测到可转写的语音，而且画面文字识别未启用。', 422)
         }
         if (hasAudio) {
@@ -1681,6 +1686,23 @@ export function apply(ctx, config = {}) {
       await runOcrStage(job, videoForOcr, workDir, signal, hasVideo, ocrSetupError)
       throwIfAborted(signal)
       beginStage(job, 'finalize', 30)
+      if (job.options.illustrated && hasVideo && videoForOcr) {
+        const temporary = path.join(workDir, 'frames.json')
+        try {
+          const result = await runJsonLinesProcess(settings.pythonPath, [PYTHON_WORKER, 'keyframes',
+            videoForOcr, temporary, '--duration', String(job.media.duration || 0)], {
+            signal: AbortSignal.any([signal, AbortSignal.timeout(180000)]), env: pythonWorkerEnv(), cwd: PLUGIN_DIR,
+          })
+          if (result?.count) {
+            await fs.rename(temporary, path.join(jobDir, 'frames.json'))
+            job.frameCount = result.count
+          }
+        } catch {
+          throwIfAborted(signal)
+          logWarning('Keyframe extraction unavailable, keeping transcript')
+        }
+        throwIfAborted(signal)
+      }
       job.cues = buildCues(job.segments, { maxChars: 56 })
       if (job.diarization?.applied && Array.isArray(job.diarization.turns) && job.diarization.turns.length > 0) {
         job.cues = assignSpeakersToCues(job.cues, job.diarization.turns)
@@ -1761,7 +1783,7 @@ export function apply(ctx, config = {}) {
     job.contentKey=hash.digest('hex')
     const matching=[...jobs.values()].filter(x=>x!==job&&x.contentKey===job.contentKey)
     const prior=matching.find(x=>x.status==='completed'&&!x.aiCorrection?.applied&&x.aiCorrection?.status!=='processing')
-    if(prior&&!job.options.aiProofread){
+    if(prior&&!job.options.aiProofread&&!job.options.illustrated){
       const copy=structuredClone(prior)
       for(const field of ['media','segments','cues','paragraphs','text','stats','ocr','cleaning','warnings','language','diarization'])job[field]=copy[field]
       Object.assign(job,{cached:true,status:'completed',stage:'done',completedAt:nowIso(),progress:{stage:'done',percent:100,stagePercent:100}})
@@ -1913,6 +1935,7 @@ export function apply(ctx, config = {}) {
     const rawOptions = body.options && typeof body.options === 'object' ? body.options : {}
     const options = permissionsForOptions({
       language: rawOptions.language,
+      illustrated: rawOptions.illustrated === true,
       ocr: rawOptions.ocr !== false,
       ocrIntervalSeconds: rawOptions.ocrIntervalSeconds ?? rawOptions.interval,
       glossary: rawOptions.glossary,
@@ -2037,6 +2060,7 @@ export function apply(ctx, config = {}) {
     const rawOptions = body.options && typeof body.options === 'object' ? body.options : {}
     const options = permissionsForOptions({
       language: rawOptions.language,
+      illustrated: rawOptions.illustrated === true,
       ocr: rawOptions.ocr === true,
       ocrIntervalSeconds: rawOptions.ocrIntervalSeconds ?? rawOptions.interval,
       glossary: rawOptions.glossary,
@@ -2188,6 +2212,41 @@ export function apply(ctx, config = {}) {
       return
     }
 
+    const picture = pathname.match(new RegExp('^'+API_PREFIX+'/jobs/([a-f0-9]{16})/illustrated$'))
+    if (picture) {
+      const job = jobs.get(picture[1])
+      if (!job?.frameCount || job.status !== 'completed') throw new PluginError('NOT_READY','未保留候选截图，请启用图文稿后重新转写。',409)
+      const file = path.join(jobDirectory(settings, job.id), 'frames.json')
+      const frames = JSON.parse(await fs.readFile(file, 'utf8').catch(() => '[]'))
+      if (!Array.isArray(frames) || frames.length !== job.frameCount || frames.length > 8)
+        throw new PluginError('NOT_READY','截图不完整，请重新转写。',409)
+      if (request.method === 'GET') return sendJson(response,200,{ ok:true, frames, report:job.illustration })
+      if (request.method !== 'POST') throw methodNotAllowed(request.method,'GET, POST')
+      const choice = await readJsonBody(request,4096)
+      const catalog = await getAiModelCatalog()
+      if (!catalog.models.some(m => m.model === choice?.model && m.provider === choice?.provider))
+        throw new PluginError('INVALID_REQUEST','请选择可用的 DSH 模型。',400)
+      if (illustrations.has(job.id)) throw new PluginError('BUSY','当前图文稿正在生成。',409)
+      const controller = new AbortController()
+      illustrations.set(job.id, controller)
+      const abort = () => controller.abort()
+      response.once('close',abort)
+      try {
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120000)])
+        const report = await illustrate(ctx,job,frames,choice,signal)
+        signal.throwIfAborted()
+        if (jobs.get(job.id) !== job || disposed) return
+        job.illustration = report
+        await saveNow(job)
+        return sendJson(response,200,{ ok:true, report })
+      } catch (error) {
+        if (error instanceof PluginError) throw error
+        throw new PluginError('ILLUSTRATED',error.code === 'BUDGET' ? error.message : '生成未完成，请检查所选模型、图片输入能力或连接。原转写已保留。',502)
+      } finally {
+        response.off('close',abort)
+        illustrations.delete(job.id)
+      }
+    }
     const study=pathname.match(new RegExp('^'+API_PREFIX+'/jobs/([a-f0-9]{16})/study$'))
     if(study&&request.method==='POST'){
       const job=jobs.get(study[1])
@@ -2292,6 +2351,7 @@ export function apply(ctx, config = {}) {
     for (const timer of saveTimers.values()) clearTimeout(timer)
     saveTimers.clear()
     try { pythonRuntimeInstallController?.abort() } catch { /* already aborted */ }
+    for (const controller of illustrations.values()) controller.abort()
     const runsToStop = activeRuns.values()
     for (const run of runsToStop) {
       try { run.controller.abort() } catch { /* already aborted */ }

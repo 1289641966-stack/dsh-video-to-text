@@ -95,6 +95,7 @@ function readStoredPrefs() {
       ? Math.min(8, Math.max(0, Number(value.diarizeSpeakers))) : 0
     const interval = Number(value.ocrIntervalSeconds)
     return {
+      illustrated: value.illustrated === true,
       mode: value.mode === 'url' ? 'url' : 'file',
       localLanguage,
       localOcr,

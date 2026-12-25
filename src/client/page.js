@@ -546,6 +546,7 @@ function makePage(t, getLang, queue) {
       setUploadError(null)
       const selectedAiModel = resolveSelectedAiModel(prefs, server)
       const options = {
+        illustrated: prefs.illustrated === true,
         language: links ? prefs.urlLanguage : prefs.localLanguage, ocr: Boolean(links ? prefs.urlOcr : prefs.localOcr),
         ocrIntervalSeconds: prefs.ocrIntervalSeconds, glossary: prefs.terms || '',
         diarize: Boolean(links ? prefs.urlDiarize : prefs.localDiarize),

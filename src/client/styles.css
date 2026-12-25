@@ -550,3 +550,12 @@
 .vt-root .vt-batch :is(ol,ul) { overflow: auto; max-height: 145px; margin: 6px 0 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
 .vt-root .vt-batch li + li { border-top: 1px solid var(--dsw-alias-border-l1); }
 .vt-root textarea.vt-url-input { min-height: 48px; resize: vertical; padding-block: 3px; font-family: inherit; }
+
+.vt-root .vt-illustrated { margin-bottom:12px; padding:14px 18px; font-size:13px; line-height:1.65; }
+.vt-illustrated summary { cursor:pointer; font-weight:600; }
+.vt-illustrated .vt-shots { margin-top:12px; display:grid; grid-template-columns:repeat(auto-fit,minmax(128px,1fr)); gap:10px; }
+.vt-illustrated figure { margin:0; max-width:280px; }
+.vt-illustrated img { display:block; width:100%; aspect-ratio:16/9; object-fit:contain; border-radius:8px; background:var(--dsw-alias-bg-base); }
+.vt-illustrated figcaption,.vt-illustrated p { margin:6px 0; color:var(--dsw-alias-label-secondary); }
+.vt-illustrated article { border-top:1px solid var(--dsw-alias-border-l1); margin-top:10px; padding-top:10px; }
+.vt-illustrated select { max-width:100%; }

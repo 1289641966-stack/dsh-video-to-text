@@ -508,9 +508,22 @@ def cmd_download(args: argparse.Namespace) -> None:
     emit({"type": "done", "percent": 100, "directory": str(directory)})
 
 
+def cmd_keyframes(args):
+    from keyframes import extract
+    frames = extract(args.input, args.duration)
+    Path(args.output).write_text(json.dumps(frames), encoding="utf-8")
+    emit({"type": "done", "count": len(frames)})
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="video-to-text media worker")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    frames = sub.add_parser("keyframes")
+    frames.add_argument("input")
+    frames.add_argument("output")
+    frames.add_argument("--duration", type=float, default=0)
+    frames.set_defaults(handler=cmd_keyframes)
 
     probe = sub.add_parser("probe")
     probe.add_argument("input")

@@ -282,3 +282,16 @@ test('history records and transcript picker metadata hide wall-clock dates', () 
   assert.ok(meta.some(item => item.includes('01:05'))) // media duration is not a wall-clock date
   assert.doesNotMatch(meta.join(' '), /创建于|完成于|2026|12月|16:29|16:31/)
 })
+
+test('offline illustrated transcript keeps speaker text, timestamps and real frame indices', () => {
+  const code = source.slice(source.indexOf('function illustratedHtml('),source.indexOf('function IllustratedReport('))
+  const build = vm.runInNewContext(code+'\nillustratedHtml',{formatClock:t=>'time-'+t})
+  const job = {fileName:'<video>',cues:[{start:3,speaker:1,text:'intro'},{start:10,text:'<end>'}]}
+  const frames = [{time:1,jpeg:'YWJj'},{time:6,jpeg:'ZGVm'}]
+  const html=build(job,frames,{vision:true,model:'demo',items:[{id:2,title:'chart',caption:'<script>bad</script>'}]})
+  assert.ok(html.includes('说话人 1'))
+  assert.ok(html.includes('base64,ZGVm')&&!html.includes('base64,YWJj'))
+  assert.ok(!html.includes('<script>'))
+  assert.ok(html.indexOf('intro')<html.indexOf('time-6')&&html.indexOf('time-6')<html.indexOf('&lt;end&gt;'))
+  assert.equal(build(job,frames).match(/<img /g).length,2)
+})

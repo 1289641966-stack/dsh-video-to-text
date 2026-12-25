@@ -249,3 +249,47 @@ test('proofreading timeout budgets give slow reasoning room while staying bounde
   assert.equal(PROOFREAD_IDLE_TIMEOUT_MS, 5 * 60 * 1000)
   assert.ok(PROOFREAD_IDLE_TIMEOUT_MS > 3 * 60 * 1000)
 })
+
+import { illustrate, parseHighlights, contextFor } from '../lib/illustrated.js'
+
+test('illustration requires opt-in and image capability, attaches only selected job frames', async () => {
+  const frames = [{time:3,jpeg:'YWJj'},{time:50,jpeg:'ZGVm'}]
+  const job = {cues:[{start:2,end:4,text:'near'},{start:22,end:23,text:'far'}],ocr:{blocks:[{start:51,text:'chart'}]}}
+  assert.deepEqual(contextFor(job,3),{speech:'near',ocr:''})
+  const signal = new AbortController().signal
+  let enabled = false, stored = 0, sent
+  const attachments = {saveImages:async inputs=>{
+    stored++
+    assert.equal(inputs[1].data.toString(),'def')
+    return inputs.map((x,i)=>({ attachmentId:String(i),mediaType:x.mediaType }))
+  }}
+  const llm = {
+    resolveModelInfo:async()=>({inputModalities:enabled?['text','image']:['text']}),
+    async *stream(options) {
+      sent=options.messages[0].content
+      yield {type:'text-delta',text:'[{"id":2,"title":"图表","caption":"要点"}]'}
+    },
+  }
+  const ctx = {get:name=>({llm,attachments})[name]}
+  const run = choice=>illustrate(ctx,job,frames,{provider:'test',model:'demo',vision:true,...choice},signal,(o,fn)=>fn(o))
+  await assert.rejects(run({}),/确认/)
+  await assert.rejects(run({confirmed:true}),/图片输入/)
+  assert.equal(stored,0)
+  const text=await run({confirmed:true,vision:false})
+  assert.equal(stored,0)
+  assert.equal(text.vision,false)
+  assert.equal(sent.length,1)
+  assert.ok(!sent[0].text.includes('far'))
+  enabled=true
+  const report=await run({confirmed:true})
+  assert.equal(report.items[0].id,2)
+  assert.deepEqual(sent.filter(x=>x.type==='image').map(x=>x.attachment.attachmentId),['0','1'])
+})
+
+test('illustrations reject invalid or duplicated screenshot references', () => {
+  const row = {id:1,title:'one',caption:'text'}
+  for(const bad of [[],[row,row],[{...row,id:2}],[{...row,id:0}],[{...row,caption:''}]]){
+    assert.throws(()=>parseHighlights(JSON.stringify(bad),1))
+  }
+  assert.deepEqual(parseHighlights(JSON.stringify([{...row,id:2},row]),2).map(x=>x.id),[1,2])
+})
