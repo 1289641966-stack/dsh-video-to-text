@@ -100,19 +100,19 @@ window.__ModuleLoader__.load({
         eyebrow: '本机处理 · 文件与链接',
         heroTitle: '选择视频来源',
         heroCopy: '支持本地文件和抖音、B 站、YouTube 链接。优先读取字幕，无字幕时转写语音。',
-        batchTitle: "上传队列",
-        batchHistory: "最近转写仅保留 {n} 条。加入这些文件可能会自动清除较早的记录，请先导出重要文稿。继续？",
-        batchCount: "等待上传 · {n}",
+        batchTitle: "转写队列",
+        batchHistory: "最近转写仅保留 {n} 条。加入这些任务可能会自动清除较早的记录，请先导出重要文稿。继续？",
+        batchCount: "等待转写 · {n}",
         batchResume: "继续",
         batchPause: "暂停排队",
         batchClear: "清空等待",
         batchRemove: "移除",
         batchOffline: "暂时无法连接 DSH，正在自动重试。",
         batchPaused: "已暂停。正在上传或转写的任务会继续。",
-        batchHint: "按顺序自动上传。可以切换面板，上传完成前请勿刷新或关闭 DSH。",
-        batchSkipped: "未上传的文件",
-        batchConfirm: "将对所选的 {n} 个文件启用 AI 校对，字幕会发送给所选模型，可能产生费用。继续？",
-        batchFull: "当前名额已满。仍可添加文件，空出名额后自动上传。",
+        batchHint: "按顺序自动提交。可切换面板，队列清空前请勿刷新或关闭 DSH。",
+        batchSkipped: "未提交的任务",
+        batchConfirm: "将对所选的 {n} 个任务启用 AI 校对，字幕会发送给所选模型，可能产生费用。继续？",
+        batchFull: "当前转写名额已满（{max} 条）。仍可添加链接或文件，空出名额后自动开始。",
         uploadCta: '选择文件（可多选）',
         uploadDrop: '可拖入多个视频或音频，按顺序自动排队',
         uploadFormats: '支持 MP4、MOV、MKV、WebM、AVI、MP3、WAV 等常见格式 · 最大 {size}',
@@ -131,7 +131,6 @@ window.__ModuleLoader__.load({
         pythonRuntimeRetryHint: '请检查网络与磁盘空间后重试。已下载的完整依赖会复用。',
         uploadModelReady: '语音模型已就绪，可直接开始转写。',
         uploadDropActive: '松开即可开始转写',
-        uploadBusy: '已达到同时转写上限（{max} 条）。完成或取消其中一个任务后，就可以开始新的转写。',
         uploadConcurrent: '当前有 {running}/{max} 条转写同时进行，还可以继续添加新任务。',
         newJobBusy: '当前操作尚未完成，请稍候再开始新的转写。',
         viewUpload: '查看上传进度',
@@ -151,8 +150,8 @@ window.__ModuleLoader__.load({
         sourceUrl: '视频链接',
         sourceModeLabel: '视频来源',
         urlInputLabel: '抖音、B站或 YouTube 视频链接',
-        urlPlaceholder: '粘贴视频链接，或包含链接的分享文案',
-        urlSubmit: '解析并转写',
+        urlPlaceholder: '粘贴视频链接或分享文案，每行一条',
+        urlSubmit: '加入队列',
         urlSubmitting: '正在解析链接…',
         urlDetected: '检测到 {platform}',
         urlHint: '优先提取人工/官方字幕，其次自动字幕；没有可用字幕时自动下载音频并用本地 ASR 兜底。',
@@ -469,7 +468,7 @@ window.__ModuleLoader__.load({
         eyebrow: 'On this device · Files & links',
         heroTitle: 'Turn everything in a video into text.',
         heroCopy: 'Upload a local video or paste a Douyin, Bilibili or YouTube link. Platform subtitles come first, local ASR is the fallback, and on-screen text recognition is optional.',
-        batchTitle: "Upload queue",
+        batchTitle: "Transcription queue",
         batchHistory: "History keeps {n} jobs. This selection may remove older records. Export important transcripts first. Continue?",
         batchCount: "Waiting · {n}",
         batchResume: "Resume",
@@ -478,10 +477,10 @@ window.__ModuleLoader__.load({
         batchRemove: "Remove",
         batchOffline: "Cannot reach DSH. Retrying automatically.",
         batchPaused: "Paused. Current uploads and transcriptions continue.",
-        batchHint: "Uploads start in order. You can switch panels. Keep this window open without reloading.",
-        batchSkipped: "Files not uploaded",
-        batchConfirm: "Enable AI proofreading for {n} files? Transcripts will be sent to the selected model and charges may apply.",
-        batchFull: "All slots are busy. Add files now to upload automatically when a slot opens.",
+        batchHint: "Tasks start in order. You can switch panels. Keep this window open without reloading.",
+        batchSkipped: "Tasks not submitted",
+        batchConfirm: "Enable AI proofreading for {n} tasks? Transcripts will be sent to the selected model and charges may apply.",
+        batchFull: "All {max} slots are busy. Queue links or files now to start automatically when a slot opens.",
         uploadCta: 'Choose one or more files',
         uploadDrop: 'or drop multiple files to queue them in order',
         uploadFormats: 'MP4, MOV, MKV, WebM, AVI, MP3, WAV and more · up to {size}',
@@ -500,7 +499,6 @@ window.__ModuleLoader__.load({
         pythonRuntimeRetryHint: 'Check the network and free space, then retry. Cached packages will be reused.',
         uploadModelReady: 'Speech model ready. Choose a file to start.',
         uploadDropActive: 'Release to start transcription',
-        uploadBusy: 'The concurrent transcription limit ({max}) has been reached. Finish or cancel one of the running tasks before starting another.',
         uploadConcurrent: '{running} of {max} transcription slots are in use. You can add another task now.',
         newJobBusy: 'The current action is still in progress. Please wait before starting a new transcription.',
         viewUpload: 'View upload progress',
@@ -520,8 +518,8 @@ window.__ModuleLoader__.load({
         sourceUrl: 'Video link',
         sourceModeLabel: 'Video source',
         urlInputLabel: 'Douyin, Bilibili or YouTube link',
-        urlPlaceholder: 'Paste a video link, or share text containing one',
-        urlSubmit: 'Resolve and transcribe',
+        urlPlaceholder: 'Paste video links or share text, one per line',
+        urlSubmit: 'Add to queue',
         urlSubmitting: 'Resolving…',
         urlDetected: 'Detected {platform}',
         urlHint: 'Tries manual/official subtitles first, then automatic captions; if none are usable, downloads audio and falls back to local ASR.',
@@ -1326,6 +1324,7 @@ window.__ModuleLoader__.load({
 .vt-root .vt-batch p, .vt-root .vt-batch small { margin: 5px 0; opacity: .76; font-size: 12px; }
 .vt-root .vt-batch :is(ol,ul) { overflow: auto; max-height: 145px; margin: 6px 0 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
 .vt-root .vt-batch li + li { border-top: 1px solid var(--dsw-alias-border-l1); }
+.vt-root textarea.vt-url-input { min-height: 48px; resize: vertical; padding-block: 3px; font-family: inherit; }
 `
 
     function iconBase(size, children, className, strokeWidth) {
@@ -2544,7 +2543,7 @@ window.__ModuleLoader__.load({
       let paused = false, offline = false, checking = false, timer, nextId = 0, disposed = false
       const snapshot = () => ({
         pending, failures, paused, offline,
-        upload: current && { fileName: current.file.name, fileSize: current.file.size, percent: current.percent },
+        upload: current && { isLink: Boolean(current.url), fileName: current.file.name, fileSize: current.file.size, percent: current.percent },
       })
       const emit = job => { for (const listener of listeners) listener(snapshot(), job) }
       function schedule(delay = 0) {
@@ -2564,6 +2563,13 @@ window.__ModuleLoader__.load({
           else batch.push({ id: ++nextId, file, options: { ...options }, percent: 0 })
         }
         pending = pending.concat(batch)
+        emit()
+        schedule()
+      }
+      function addLinks(urls, options) {
+        pending = pending.concat(urls.map(url => ({
+          id: ++nextId, url, file: { name: url.split(/[?#]/)[0] }, options: { ...options },
+        })))
         emit()
         schedule()
       }
@@ -2591,7 +2597,15 @@ window.__ModuleLoader__.load({
           current.controller = new AbortController()
           emit()
           try {
-            job = await transferFile(current, percent => {
+            if (current.url) {
+              const result = await requestJson(API + '/url-jobs', {
+                method: 'POST', headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ url: current.url, options: current.options }),
+                signal: AbortSignal.any([current.controller.signal, AbortSignal.timeout(60000)]),
+              })
+              if (!result.job?.id) throw { code: 'URL_INVALID' }
+              job = result.job
+            } else job = await transferFile(current, percent => {
               if (!current || current.controller.signal.aborted) return
               current.percent = percent
               emit()
@@ -2619,7 +2633,7 @@ window.__ModuleLoader__.load({
         event.returnValue = ''
       }
       return {
-        add, snapshot,
+        add, addLinks, snapshot,
         subscribe(listener) { listeners.add(listener); listener(snapshot()); return () => listeners.delete(listener) },
         toggle() { paused = !paused; emit(); schedule() },
         remove(id) {
@@ -2687,12 +2701,12 @@ window.__ModuleLoader__.load({
           pending.length ? button(t(paused ? 'batchResume' : 'batchPause'), queue.toggle) : null,
           pending.length ? button(t('batchClear'), queue.clear) : null) : null,
         upload ? h('div', { className: 'vt-batch-row' },
-          h('span', { title: upload.fileName }, t('status.uploading') + ' · ' + upload.fileName),
-          h('b', null, Math.round(upload.percent) + '%'), button(t('cancel'), queue.cancel)) : null,
+          h('span', { title: upload.fileName }, t(upload.isLink ? 'announce.urlSubmitting' : 'status.uploading') + ' · ' + upload.fileName),
+          upload.isLink ? h(Spinner, { size: 14 }) : h(React.Fragment, null, h('b', null, Math.round(upload.percent) + '%'), button(t('cancel'), queue.cancel))) : null,
         pending.length || upload ? h('p', null, t(offline ? 'batchOffline' : paused ? 'batchPaused' : 'batchHint')) : null,
-        pending.length ? h('ol', null, pending.map(({ id, file }) =>
+        pending.length ? h('ol', null, pending.map(({ id, file, url }) =>
           h('li', { key: id, className: 'vt-batch-row' }, h('span', { title: file.name }, file.name),
-            h('small', null, formatBytes(file.size)), button(t('batchRemove'), () => queue.remove(id), t('batchRemove') + ' ' + file.name)))) : null,
+            h('small', null, url ? t('sourceUrl') : formatBytes(file.size)), button(t('batchRemove'), () => queue.remove(id), t('batchRemove') + ' ' + file.name)))) : null,
         failures.length ? h('div', null,
           h('div', { className: 'vt-batch-row' }, h('strong', null, t('batchSkipped')), button(t('dismiss'), queue.dismiss)),
           h('ul', { role: 'alert' }, failures.map(({ id, name, error }) =>
@@ -2710,7 +2724,7 @@ window.__ModuleLoader__.load({
 
     function ComposeView({
       server, prefs, onPrefChange, onModeChange, busy, uploadError, onFile,
-      onUrlSubmit, linkSubmitting, onViewActive, runningCount, maxConcurrent, t,
+      onUrlSubmit, onViewActive, runningCount, maxConcurrent, t,
     }) {
       const inputRef = useRef(null)
       const dragDepth = useRef(0)
@@ -2719,8 +2733,8 @@ window.__ModuleLoader__.load({
       const [intervalText, setIntervalText] = useState(() => String(prefs.ocrIntervalSeconds ?? 8))
       const mode = prefs.mode === 'url' ? 'url' : 'file'
       const isUrl = mode === 'url'
-      const blocked = !server?.runtime?.pythonReady || (isUrl && busy) || Boolean(linkSubmitting)
-      const capacityMessage = fmt(t, isUrl ? 'uploadBusy' : 'batchFull', { max: maxConcurrent })
+      const blocked = !server?.runtime?.pythonReady
+      const capacityMessage = fmt(t, 'batchFull', { max: maxConcurrent })
       const runningMessage = fmt(t, 'uploadConcurrent', { running: runningCount, max: maxConcurrent })
       const canConfigure = !blocked
       const canUpload = !blocked && !isUrl
@@ -2759,7 +2773,8 @@ window.__ModuleLoader__.load({
       const onUrlFormSubmit = (event) => {
         event.preventDefault()
         if (blocked) return
-        onUrlSubmit(urlValue)
+        const urls = urlValue.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+        if (urls.length && onUrlSubmit(urls)) setUrlValue('')
       }
       const onIntervalInput = (value) => {
         setIntervalText(value)
@@ -2784,12 +2799,12 @@ window.__ModuleLoader__.load({
       const sourceSwitch = h('div', { className: 'vt-source-switch', role: 'group', 'aria-label': t('sourceModeLabel') },
         h('button', {
           type: 'button', className: `vt-source-tab ${!isUrl ? 'is-active' : ''}`.trim(),
-          'aria-pressed': !isUrl, disabled: Boolean(linkSubmitting),
+          'aria-pressed': !isUrl,
           onClick: () => onModeChange('file'),
         }, h(UploadIcon, { size: 16 }), t('sourceLocal')),
         h('button', {
           type: 'button', className: `vt-source-tab ${isUrl ? 'is-active' : ''}`.trim(),
-          'aria-pressed': isUrl, disabled: Boolean(linkSubmitting),
+          'aria-pressed': isUrl,
           onClick: () => onModeChange('url'),
         }, h(LinkIcon, { size: 16 }), t('sourceUrl')))
 
@@ -2832,16 +2847,15 @@ window.__ModuleLoader__.load({
           h('label', { className: 'vt-sr', htmlFor: 'vt-url-input' }, t('urlInputLabel')),
           h('div', { className: 'vt-url-row' },
             h('span', { className: 'vt-url-icon', 'aria-hidden': true }, h(LinkIcon, { size: 20 })),
-            h('input', {
-              id: 'vt-url-input', className: 'vt-url-input', type: 'text', value: urlValue,
+            h('textarea', {
+              id: 'vt-url-input', className: 'vt-url-input', rows: 2, value: urlValue,
               onChange: event => setUrlValue(event.target.value),
               placeholder: t('urlPlaceholder'), disabled: blocked,
               autoComplete: 'off', autoCapitalize: 'off', spellCheck: false,
             }),
             h('button', {
-              type: 'submit', className: 'vt-btn is-primary vt-url-submit', disabled: blocked,
-            }, linkSubmitting ? h(Spinner, { size: 15 }) : h(LinkIcon, { size: 15 }),
-            linkSubmitting ? t('urlSubmitting') : t('urlSubmit'))),
+              type: 'submit', className: 'vt-btn is-primary vt-url-submit', disabled: blocked || !urlValue.trim(),
+            }, h(LinkIcon, { size: 15 }), t('urlSubmit'))),
           h('div', { className: 'vt-url-platforms' },
             h('span', { className: 'vt-url-platforms-label' }, t('urlPlatformsLabel')),
             ['douyin', 'bilibili', 'youtube'].map(platform => h('span', {
@@ -2861,7 +2875,7 @@ window.__ModuleLoader__.load({
             h('p', { className: 'vt-hero-copy' }, t('heroCopy'))),
           sourceSwitch,
           isUrl ? urlSource : fileSource,
-          busy ? h('div', { className: 'vt-banner is-warn', role: 'status', style: { marginTop: 14 } },
+          busy ? h('div', { className: 'vt-banner is-info', role: 'status', style: { marginTop: 14 } },
             h('span', { className: 'vt-banner-icon' }, h(InfoIcon, { size: 15 })),
             h('span', { className: 'vt-banner-copy' }, capacityMessage),
             h('button', { type: 'button', className: 'vt-btn is-sm vt-banner-action', onClick: onViewActive }, t('viewActive')))
@@ -3673,7 +3687,6 @@ window.__ModuleLoader__.load({
         const [deletingId, setDeletingId] = useState(null)
         const [initialPrefs] = useState(() => readStoredPrefs())
         const [prefs, setPrefs] = useState(() => initialPrefs || DEFAULT_PREFS)
-        const [linkSubmitting, setLinkSubmitting] = useState(false)
 
         const aliveRef = useRef(true)
         const currentIdRef = useRef(null)
@@ -3902,52 +3915,6 @@ window.__ModuleLoader__.load({
           updatePrefs({ mode: mode === 'url' ? 'url' : 'file' })
         }, [updatePrefs])
 
-        const startUrlJob = useCallback(async (rawUrl) => {
-          if (!server) return
-          if (linkSubmitting) return
-          const value = String(rawUrl || '').trim()
-          if (!value) { setUploadError({ code: 'URL_REQUIRED', message: '' }); return }
-          if(prefs.urlAiProofread&&!window.confirm('转写后将分批发送字幕给所选模型校对，可能产生费用。继续？'))return
-          setLinkSubmitting(true)
-          setUploadError(null)
-          setBannerError(null)
-          setJobError(null)
-          setConfirmDeleteId(null)
-          const selectedAiModel = resolveSelectedAiModel(prefs, server)
-          try {
-            const payload = await requestJson(`${API}/url-jobs`, {
-              method: 'POST', headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({
-                url: value,
-                options: {
-                  language: prefs.urlLanguage, ocr: Boolean(prefs.urlOcr),
-                  ocrIntervalSeconds: prefs.ocrIntervalSeconds, glossary: prefs.terms || '',
-                  diarize: Boolean(prefs.urlDiarize),
-                  diarizeSpeakers: Number(prefs.diarizeSpeakers) || 0,
-                  aiProofread: Boolean(prefs.urlAiProofread),
-                  aiInstructions: prefs.aiInstructions || '',
-                  aiProvider: selectedAiModel?.provider || '',
-                  aiModel: selectedAiModel?.model || '',
-                },
-              }),
-            })
-            if (!aliveRef.current) return
-            const newJob = payload.job
-            jobReqRef.current += 1
-            currentIdRef.current = newJob.id
-            setCurrentId(newJob.id)
-            setCurrentJob(newJob)
-            setCompose(false)
-            setTab('all')
-            noteJobStarted(newJob)
-            refreshServer(true)
-          } catch (error) {
-            if (aliveRef.current) setUploadError(error)
-          } finally {
-            if (aliveRef.current) setLinkSubmitting(false)
-          }
-        }, [server, prefs, linkSubmitting, refreshServer, noteJobStarted])
-
         const startAiCorrection = useCallback(async (instructions) => {
           const job = currentJobRef.current
           if (!job || job.status !== 'completed') return
@@ -3993,25 +3960,28 @@ window.__ModuleLoader__.load({
           if (!currentIdRef.current && !state.pending.length && !state.failures.length) selectJob(job.id)
         }), [noteJobStarted, refreshServer, selectJob])
 
-        const addFiles = files => {
+        const addBatch = (files, links = false) => {
           if (!server || !files.length) return
           const limit = server.limits.historyLimit
           const total = server.jobs.length + batch.pending.length + files.length + (upload ? 1 : 0)
           if (total > limit && !window.confirm(fmt(t, 'batchHistory', { n: limit }))) return
-          if (prefs.localAiProofread && !window.confirm(fmt(t, 'batchConfirm', { n: files.length }))) return
+          const aiProofread = links ? prefs.urlAiProofread : prefs.localAiProofread
+          if (aiProofread && !window.confirm(fmt(t, 'batchConfirm', { n: files.length }))) return
           setUploadError(null)
           const selectedAiModel = resolveSelectedAiModel(prefs, server)
           const options = {
-            language: prefs.localLanguage, ocr: Boolean(prefs.localOcr),
+            language: links ? prefs.urlLanguage : prefs.localLanguage, ocr: Boolean(links ? prefs.urlOcr : prefs.localOcr),
             ocrIntervalSeconds: prefs.ocrIntervalSeconds, glossary: prefs.terms || '',
-            diarize: Boolean(prefs.localDiarize),
+            diarize: Boolean(links ? prefs.urlDiarize : prefs.localDiarize),
             diarizeSpeakers: Number(prefs.diarizeSpeakers) || 0,
-            aiProofread: Boolean(prefs.localAiProofread),
+            aiProofread: Boolean(aiProofread),
             aiInstructions: prefs.aiInstructions || '',
             aiProvider: selectedAiModel?.provider || '',
             aiModel: selectedAiModel?.model || '',
           }
-          queue.add(files, options, server.limits)
+          if (links) queue.addLinks(files, options)
+          else queue.add(files, options, server.limits)
+          return true
         }
 
         const cancelJob = useCallback(async () => {
@@ -4125,8 +4095,8 @@ window.__ModuleLoader__.load({
           mainContent = h(ComposeView, {
             server, prefs, onPrefChange: updatePrefs, busy: atCapacity,
             runningCount: activeTranscriptions, maxConcurrent: maxConcurrentJobs,
-            onModeChange: changeSourceMode, uploadError, onFile: addFiles,
-            onUrlSubmit: startUrlJob, linkSubmitting,
+            onModeChange: changeSourceMode, uploadError, onFile: addBatch,
+            onUrlSubmit: urls => addBatch(urls, true),
             onViewActive: viewActive, t,
           })
         } else if (jobLoading && !currentJob) {
@@ -4176,7 +4146,7 @@ window.__ModuleLoader__.load({
         }, [viewKey])
 
         let announcement = ''
-        if (linkSubmitting) {
+        if (upload?.isLink) {
           announcement = t('announce.urlSubmitting')
         } else if (upload) {
           announcement = upload.percent >= 99.5
@@ -4197,7 +4167,6 @@ window.__ModuleLoader__.load({
         }
 
         const hasHistory = jobs.length > 0
-        const historyBusy = Boolean(linkSubmitting)
         const historyBusyMessage = t('newJobBusy')
         const pythonRuntime = server?.runtime?.pythonRuntime || null
         return h('section', { className: 'vt-root', 'aria-labelledby': 'vt-page-title' },
@@ -4246,7 +4215,7 @@ window.__ModuleLoader__.load({
                   jobs, currentId, t, confirmDeleteId,
                   onSelect: selectJob, onNew: openCompose, onAskDelete: id => setConfirmDeleteId(previous => previous === id ? null : id),
                   onCancelDelete: () => setConfirmDeleteId(null), onConfirmDelete: deleteJob, deletingId,
-                  busy: historyBusy, busyMessage: historyBusyMessage, locked: Boolean(upload),
+                  busy: false, busyMessage: historyBusyMessage, locked: Boolean(upload),
                 }) : null))))
       }
     }

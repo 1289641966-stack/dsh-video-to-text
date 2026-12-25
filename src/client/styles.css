@@ -549,3 +549,4 @@
 .vt-root .vt-batch p, .vt-root .vt-batch small { margin: 5px 0; opacity: .76; font-size: 12px; }
 .vt-root .vt-batch :is(ol,ul) { overflow: auto; max-height: 145px; margin: 6px 0 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
 .vt-root .vt-batch li + li { border-top: 1px solid var(--dsw-alias-border-l1); }
+.vt-root textarea.vt-url-input { min-height: 48px; resize: vertical; padding-block: 3px; font-family: inherit; }

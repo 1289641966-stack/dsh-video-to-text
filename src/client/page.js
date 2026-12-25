@@ -263,7 +263,6 @@ function makePage(t, getLang, queue) {
     const [deletingId, setDeletingId] = useState(null)
     const [initialPrefs] = useState(() => readStoredPrefs())
     const [prefs, setPrefs] = useState(() => initialPrefs || DEFAULT_PREFS)
-    const [linkSubmitting, setLinkSubmitting] = useState(false)
 
     const aliveRef = useRef(true)
     const currentIdRef = useRef(null)
@@ -492,52 +491,6 @@ function makePage(t, getLang, queue) {
       updatePrefs({ mode: mode === 'url' ? 'url' : 'file' })
     }, [updatePrefs])
 
-    const startUrlJob = useCallback(async (rawUrl) => {
-      if (!server) return
-      if (linkSubmitting) return
-      const value = String(rawUrl || '').trim()
-      if (!value) { setUploadError({ code: 'URL_REQUIRED', message: '' }); return }
-      if(prefs.urlAiProofread&&!window.confirm('转写后将分批发送字幕给所选模型校对，可能产生费用。继续？'))return
-      setLinkSubmitting(true)
-      setUploadError(null)
-      setBannerError(null)
-      setJobError(null)
-      setConfirmDeleteId(null)
-      const selectedAiModel = resolveSelectedAiModel(prefs, server)
-      try {
-        const payload = await requestJson(`${API}/url-jobs`, {
-          method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            url: value,
-            options: {
-              language: prefs.urlLanguage, ocr: Boolean(prefs.urlOcr),
-              ocrIntervalSeconds: prefs.ocrIntervalSeconds, glossary: prefs.terms || '',
-              diarize: Boolean(prefs.urlDiarize),
-              diarizeSpeakers: Number(prefs.diarizeSpeakers) || 0,
-              aiProofread: Boolean(prefs.urlAiProofread),
-              aiInstructions: prefs.aiInstructions || '',
-              aiProvider: selectedAiModel?.provider || '',
-              aiModel: selectedAiModel?.model || '',
-            },
-          }),
-        })
-        if (!aliveRef.current) return
-        const newJob = payload.job
-        jobReqRef.current += 1
-        currentIdRef.current = newJob.id
-        setCurrentId(newJob.id)
-        setCurrentJob(newJob)
-        setCompose(false)
-        setTab('all')
-        noteJobStarted(newJob)
-        refreshServer(true)
-      } catch (error) {
-        if (aliveRef.current) setUploadError(error)
-      } finally {
-        if (aliveRef.current) setLinkSubmitting(false)
-      }
-    }, [server, prefs, linkSubmitting, refreshServer, noteJobStarted])
-
     const startAiCorrection = useCallback(async (instructions) => {
       const job = currentJobRef.current
       if (!job || job.status !== 'completed') return
@@ -583,25 +536,28 @@ function makePage(t, getLang, queue) {
       if (!currentIdRef.current && !state.pending.length && !state.failures.length) selectJob(job.id)
     }), [noteJobStarted, refreshServer, selectJob])
 
-    const addFiles = files => {
+    const addBatch = (files, links = false) => {
       if (!server || !files.length) return
       const limit = server.limits.historyLimit
       const total = server.jobs.length + batch.pending.length + files.length + (upload ? 1 : 0)
       if (total > limit && !window.confirm(fmt(t, 'batchHistory', { n: limit }))) return
-      if (prefs.localAiProofread && !window.confirm(fmt(t, 'batchConfirm', { n: files.length }))) return
+      const aiProofread = links ? prefs.urlAiProofread : prefs.localAiProofread
+      if (aiProofread && !window.confirm(fmt(t, 'batchConfirm', { n: files.length }))) return
       setUploadError(null)
       const selectedAiModel = resolveSelectedAiModel(prefs, server)
       const options = {
-        language: prefs.localLanguage, ocr: Boolean(prefs.localOcr),
+        language: links ? prefs.urlLanguage : prefs.localLanguage, ocr: Boolean(links ? prefs.urlOcr : prefs.localOcr),
         ocrIntervalSeconds: prefs.ocrIntervalSeconds, glossary: prefs.terms || '',
-        diarize: Boolean(prefs.localDiarize),
+        diarize: Boolean(links ? prefs.urlDiarize : prefs.localDiarize),
         diarizeSpeakers: Number(prefs.diarizeSpeakers) || 0,
-        aiProofread: Boolean(prefs.localAiProofread),
+        aiProofread: Boolean(aiProofread),
         aiInstructions: prefs.aiInstructions || '',
         aiProvider: selectedAiModel?.provider || '',
         aiModel: selectedAiModel?.model || '',
       }
-      queue.add(files, options, server.limits)
+      if (links) queue.addLinks(files, options)
+      else queue.add(files, options, server.limits)
+      return true
     }
 
     const cancelJob = useCallback(async () => {
@@ -715,8 +671,8 @@ function makePage(t, getLang, queue) {
       mainContent = h(ComposeView, {
         server, prefs, onPrefChange: updatePrefs, busy: atCapacity,
         runningCount: activeTranscriptions, maxConcurrent: maxConcurrentJobs,
-        onModeChange: changeSourceMode, uploadError, onFile: addFiles,
-        onUrlSubmit: startUrlJob, linkSubmitting,
+        onModeChange: changeSourceMode, uploadError, onFile: addBatch,
+        onUrlSubmit: urls => addBatch(urls, true),
         onViewActive: viewActive, t,
       })
     } else if (jobLoading && !currentJob) {
@@ -766,7 +722,7 @@ function makePage(t, getLang, queue) {
     }, [viewKey])
 
     let announcement = ''
-    if (linkSubmitting) {
+    if (upload?.isLink) {
       announcement = t('announce.urlSubmitting')
     } else if (upload) {
       announcement = upload.percent >= 99.5
@@ -787,7 +743,6 @@ function makePage(t, getLang, queue) {
     }
 
     const hasHistory = jobs.length > 0
-    const historyBusy = Boolean(linkSubmitting)
     const historyBusyMessage = t('newJobBusy')
     const pythonRuntime = server?.runtime?.pythonRuntime || null
     return h('section', { className: 'vt-root', 'aria-labelledby': 'vt-page-title' },
@@ -836,7 +791,7 @@ function makePage(t, getLang, queue) {
               jobs, currentId, t, confirmDeleteId,
               onSelect: selectJob, onNew: openCompose, onAskDelete: id => setConfirmDeleteId(previous => previous === id ? null : id),
               onCancelDelete: () => setConfirmDeleteId(null), onConfirmDelete: deleteJob, deletingId,
-              busy: historyBusy, busyMessage: historyBusyMessage, locked: Boolean(upload),
+              busy: false, busyMessage: historyBusyMessage, locked: Boolean(upload),
             }) : null))))
   }
 }

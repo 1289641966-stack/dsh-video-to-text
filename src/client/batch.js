@@ -5,7 +5,7 @@ function createUploadQueue() {
   let paused = false, offline = false, checking = false, timer, nextId = 0, disposed = false
   const snapshot = () => ({
     pending, failures, paused, offline,
-    upload: current && { fileName: current.file.name, fileSize: current.file.size, percent: current.percent },
+    upload: current && { isLink: Boolean(current.url), fileName: current.file.name, fileSize: current.file.size, percent: current.percent },
   })
   const emit = job => { for (const listener of listeners) listener(snapshot(), job) }
   function schedule(delay = 0) {
@@ -25,6 +25,13 @@ function createUploadQueue() {
       else batch.push({ id: ++nextId, file, options: { ...options }, percent: 0 })
     }
     pending = pending.concat(batch)
+    emit()
+    schedule()
+  }
+  function addLinks(urls, options) {
+    pending = pending.concat(urls.map(url => ({
+      id: ++nextId, url, file: { name: url.split(/[?#]/)[0] }, options: { ...options },
+    })))
     emit()
     schedule()
   }
@@ -52,7 +59,15 @@ function createUploadQueue() {
       current.controller = new AbortController()
       emit()
       try {
-        job = await transferFile(current, percent => {
+        if (current.url) {
+          const result = await requestJson(API + '/url-jobs', {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ url: current.url, options: current.options }),
+            signal: AbortSignal.any([current.controller.signal, AbortSignal.timeout(60000)]),
+          })
+          if (!result.job?.id) throw { code: 'URL_INVALID' }
+          job = result.job
+        } else job = await transferFile(current, percent => {
           if (!current || current.controller.signal.aborted) return
           current.percent = percent
           emit()
@@ -80,7 +95,7 @@ function createUploadQueue() {
     event.returnValue = ''
   }
   return {
-    add, snapshot,
+    add, addLinks, snapshot,
     subscribe(listener) { listeners.add(listener); listener(snapshot()); return () => listeners.delete(listener) },
     toggle() { paused = !paused; emit(); schedule() },
     remove(id) {
@@ -148,12 +163,12 @@ function BatchPanel({ queue, batch, t, maxSize }) {
       pending.length ? button(t(paused ? 'batchResume' : 'batchPause'), queue.toggle) : null,
       pending.length ? button(t('batchClear'), queue.clear) : null) : null,
     upload ? h('div', { className: 'vt-batch-row' },
-      h('span', { title: upload.fileName }, t('status.uploading') + ' · ' + upload.fileName),
-      h('b', null, Math.round(upload.percent) + '%'), button(t('cancel'), queue.cancel)) : null,
+      h('span', { title: upload.fileName }, t(upload.isLink ? 'announce.urlSubmitting' : 'status.uploading') + ' · ' + upload.fileName),
+      upload.isLink ? h(Spinner, { size: 14 }) : h(React.Fragment, null, h('b', null, Math.round(upload.percent) + '%'), button(t('cancel'), queue.cancel))) : null,
     pending.length || upload ? h('p', null, t(offline ? 'batchOffline' : paused ? 'batchPaused' : 'batchHint')) : null,
-    pending.length ? h('ol', null, pending.map(({ id, file }) =>
+    pending.length ? h('ol', null, pending.map(({ id, file, url }) =>
       h('li', { key: id, className: 'vt-batch-row' }, h('span', { title: file.name }, file.name),
-        h('small', null, formatBytes(file.size)), button(t('batchRemove'), () => queue.remove(id), t('batchRemove') + ' ' + file.name)))) : null,
+        h('small', null, url ? t('sourceUrl') : formatBytes(file.size)), button(t('batchRemove'), () => queue.remove(id), t('batchRemove') + ' ' + file.name)))) : null,
     failures.length ? h('div', null,
       h('div', { className: 'vt-batch-row' }, h('strong', null, t('batchSkipped')), button(t('dismiss'), queue.dismiss)),
       h('ul', { role: 'alert' }, failures.map(({ id, name, error }) =>

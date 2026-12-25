@@ -9,7 +9,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const source = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 
-function loadClientForTest() {
+function loadClientForTest(urlInput = '') {
   let definition
   const sandbox = {
     window: {
@@ -21,7 +21,7 @@ function loadClientForTest() {
     fetch: async () => { throw new Error('fetch was not mocked in this test') },
   }
   const marker = '    return {\n      inject:'
-  const injection = '    globalThis.__videoToTextPicker = { STRINGS, MAX_PICKER_TRANSCRIPTS, pickerStateRecords, pickerTranscriptRecords, pickerSearchText, transcriptAttachmentName, fetchTranscriptMarkdown, prepareTranscriptAttachments, pickerTargetBlocker, pickerLoadErrorText, pickerExportErrorText, transcriptMeta, addTranscriptsToDraft }\n'
+  const injection = '    globalThis.__videoToTextPicker = { ComposeView, STRINGS, MAX_PICKER_TRANSCRIPTS, pickerStateRecords, pickerTranscriptRecords, pickerSearchText, transcriptAttachmentName, fetchTranscriptMarkdown, prepareTranscriptAttachments, pickerTargetBlocker, pickerLoadErrorText, pickerExportErrorText, transcriptMeta, addTranscriptsToDraft }\n'
   const index = source.lastIndexOf(marker)
   assert.ok(index > 0)
   vm.runInNewContext(source.slice(0, index) + injection + source.slice(index), sandbox, { filename: 'client.js' })
@@ -29,7 +29,7 @@ function loadClientForTest() {
   const React = {
     createElement(type, props, ...children) { return { type, props: props || {}, children } },
     Fragment: Symbol('Fragment'),
-    useState(initial) { return [typeof initial === 'function' ? initial() : initial, () => {}] },
+    useState(initial) { return [initial === '' ? urlInput : typeof initial === 'function' ? initial() : initial, () => {}] },
     useCallback(fn) { return fn },
     useEffect() {},
     useMemo(fn) { return fn() },
@@ -677,4 +677,26 @@ test('prepareTranscriptAttachments returns all UTF-8 Markdown files only after e
   }))
   assert.equal(error.code, 'INTERNAL')
   assert.equal(error.recordName, '乙.mp4')
+})
+
+test('link form stays enabled at 1/1, accepts multiple lines and shows the queue hint', () => {
+  const { ComposeView } = loadClientForTest('  BV1234567890\r\n\nhttps://youtu.be/example ')
+  let received
+  const tree = ComposeView({
+    server: { runtime: { pythonReady: true }, limits: {} }, prefs: { mode: 'url', terms: '' },
+    busy: true, runningCount: 1, maxConcurrent: 1, t: zh, onUrlSubmit: urls => { received = [...urls]; return true },
+  })
+  const nodes = []
+  function walk(node) {
+    if (Array.isArray(node)) return node.forEach(walk)
+    if (!node) return
+    nodes.push(node)
+    if (node.children) walk(node.children)
+  }
+  walk(tree)
+  assert.equal(nodes.find(n => n.type === 'textarea' && n.props.id === 'vt-url-input').props.disabled, false)
+  assert.equal(nodes.find(n => n.props?.type === 'submit').props.disabled, false)
+  assert.ok(nodes.some(n => typeof n === 'string' && n.includes('仍可添加链接或文件')))
+  nodes.find(n => n.type === 'form').props.onSubmit({ preventDefault() {} })
+  assert.deepEqual(received, ['BV1234567890', 'https://youtu.be/example'])
 })

@@ -9,7 +9,7 @@ function CopyButton({ label, copiedLabel, state, onClick, disabled, className })
 
 function ComposeView({
   server, prefs, onPrefChange, onModeChange, busy, uploadError, onFile,
-  onUrlSubmit, linkSubmitting, onViewActive, runningCount, maxConcurrent, t,
+  onUrlSubmit, onViewActive, runningCount, maxConcurrent, t,
 }) {
   const inputRef = useRef(null)
   const dragDepth = useRef(0)
@@ -18,8 +18,8 @@ function ComposeView({
   const [intervalText, setIntervalText] = useState(() => String(prefs.ocrIntervalSeconds ?? 8))
   const mode = prefs.mode === 'url' ? 'url' : 'file'
   const isUrl = mode === 'url'
-  const blocked = !server?.runtime?.pythonReady || (isUrl && busy) || Boolean(linkSubmitting)
-  const capacityMessage = fmt(t, isUrl ? 'uploadBusy' : 'batchFull', { max: maxConcurrent })
+  const blocked = !server?.runtime?.pythonReady
+  const capacityMessage = fmt(t, 'batchFull', { max: maxConcurrent })
   const runningMessage = fmt(t, 'uploadConcurrent', { running: runningCount, max: maxConcurrent })
   const canConfigure = !blocked
   const canUpload = !blocked && !isUrl
@@ -58,7 +58,8 @@ function ComposeView({
   const onUrlFormSubmit = (event) => {
     event.preventDefault()
     if (blocked) return
-    onUrlSubmit(urlValue)
+    const urls = urlValue.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+    if (urls.length && onUrlSubmit(urls)) setUrlValue('')
   }
   const onIntervalInput = (value) => {
     setIntervalText(value)
@@ -83,12 +84,12 @@ function ComposeView({
   const sourceSwitch = h('div', { className: 'vt-source-switch', role: 'group', 'aria-label': t('sourceModeLabel') },
     h('button', {
       type: 'button', className: `vt-source-tab ${!isUrl ? 'is-active' : ''}`.trim(),
-      'aria-pressed': !isUrl, disabled: Boolean(linkSubmitting),
+      'aria-pressed': !isUrl,
       onClick: () => onModeChange('file'),
     }, h(UploadIcon, { size: 16 }), t('sourceLocal')),
     h('button', {
       type: 'button', className: `vt-source-tab ${isUrl ? 'is-active' : ''}`.trim(),
-      'aria-pressed': isUrl, disabled: Boolean(linkSubmitting),
+      'aria-pressed': isUrl,
       onClick: () => onModeChange('url'),
     }, h(LinkIcon, { size: 16 }), t('sourceUrl')))
 
@@ -131,16 +132,15 @@ function ComposeView({
       h('label', { className: 'vt-sr', htmlFor: 'vt-url-input' }, t('urlInputLabel')),
       h('div', { className: 'vt-url-row' },
         h('span', { className: 'vt-url-icon', 'aria-hidden': true }, h(LinkIcon, { size: 20 })),
-        h('input', {
-          id: 'vt-url-input', className: 'vt-url-input', type: 'text', value: urlValue,
+        h('textarea', {
+          id: 'vt-url-input', className: 'vt-url-input', rows: 2, value: urlValue,
           onChange: event => setUrlValue(event.target.value),
           placeholder: t('urlPlaceholder'), disabled: blocked,
           autoComplete: 'off', autoCapitalize: 'off', spellCheck: false,
         }),
         h('button', {
-          type: 'submit', className: 'vt-btn is-primary vt-url-submit', disabled: blocked,
-        }, linkSubmitting ? h(Spinner, { size: 15 }) : h(LinkIcon, { size: 15 }),
-        linkSubmitting ? t('urlSubmitting') : t('urlSubmit'))),
+          type: 'submit', className: 'vt-btn is-primary vt-url-submit', disabled: blocked || !urlValue.trim(),
+        }, h(LinkIcon, { size: 15 }), t('urlSubmit'))),
       h('div', { className: 'vt-url-platforms' },
         h('span', { className: 'vt-url-platforms-label' }, t('urlPlatformsLabel')),
         ['douyin', 'bilibili', 'youtube'].map(platform => h('span', {
@@ -160,7 +160,7 @@ function ComposeView({
         h('p', { className: 'vt-hero-copy' }, t('heroCopy'))),
       sourceSwitch,
       isUrl ? urlSource : fileSource,
-      busy ? h('div', { className: 'vt-banner is-warn', role: 'status', style: { marginTop: 14 } },
+      busy ? h('div', { className: 'vt-banner is-info', role: 'status', style: { marginTop: 14 } },
         h('span', { className: 'vt-banner-icon' }, h(InfoIcon, { size: 15 })),
         h('span', { className: 'vt-banner-copy' }, capacityMessage),
         h('button', { type: 'button', className: 'vt-btn is-sm vt-banner-action', onClick: onViewActive }, t('viewActive')))

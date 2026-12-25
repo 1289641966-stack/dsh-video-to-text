@@ -213,6 +213,10 @@ function batchFixture() {
       if (url === '/state') return { runtime, limits }
       calls.push(JSON.parse(init.body))
       if (busy) throw { code: 'BUSY' }
+      if (url === '/url-jobs') {
+        if (calls.at(-1).url === 'bad') throw { code: 'URL_INVALID' }
+        return { job: { id: String(calls.length), status: 'processing' } }
+      }
       return { job: { id: String(calls.length) }, uploadUrl: '/file' }
     },
   })
@@ -294,4 +298,27 @@ test('history keeps the twentieth reserved job and prunes only on overflow', asy
   await prune(20)
   assert.equal(jobs.size, 20)
   assert.equal(jobs.has(0), false)
+})
+
+test('a full host accepts links, retries BUSY, and drains mixed jobs in FIFO order', async () => {
+  const f = batchFixture()
+  const options = { language: 'zh' }
+  f.runtime.activeTranscriptions = limits.maxConcurrentJobs
+  f.queue.addLinks(['first', 'bad'], options)
+  f.queue.add(files('a.mp4'), {}, limits)
+  f.queue.addLinks(['last'], { language: 'en' })
+  options.language = 'ja'
+  await f.pump()
+  assert.equal(f.queue.snapshot().pending.length, 4)
+  assert.equal(f.calls.length, 0)
+  f.runtime.activeTranscriptions = 0
+  f.busy(true); await f.pump()
+  assert.equal(f.queue.snapshot().pending.length, 4)
+  f.busy(false); await f.pump(); await f.pump()
+  assert.equal(f.queue.snapshot().failures[0].error.code, 'URL_INVALID')
+  await f.pump(); await f.finish(); await f.pump()
+  assert.deepEqual(f.calls.map(c => c.url || c.fileName), ['first','first','bad','a.mp4','last'])
+  assert.equal(f.calls[1].options.language, 'zh')
+  assert.equal(f.calls.at(-1).options.language, 'en')
+  assert.ok(f.idle())
 })
