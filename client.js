@@ -113,6 +113,7 @@ window.__ModuleLoader__.load({
         batchSkipped: "未提交的任务",
         batchConfirm: "将对所选的 {n} 个任务启用 AI 校对，字幕会发送给所选模型，可能产生费用。继续？",
         batchFull: "当前转写名额已满（{max} 条）。仍可添加链接或文件，空出名额后自动开始。",
+        uploadHeading: '拖入视频或音频',
         uploadCta: '选择文件（可多选）',
         uploadDrop: '可拖入多个视频或音频，按顺序自动排队',
         uploadFormats: '支持 MP4、MOV、MKV、WebM、AVI、MP3、WAV 等常见格式 · 最大 {size}',
@@ -144,7 +145,7 @@ window.__ModuleLoader__.load({
         optionsOcrDesc: '自动抽帧识别字幕、课件与画面文字。',
         optionsOcrInterval: '抽帧间隔',
         optionsSeconds: '{n} 秒',
-        optionsOcrIntervalHint: '可自由填写 0.01–86400 秒；关闭 OCR 时只保存设置，开启后才实际抽帧。间隔越小、视频越长，耗时越久。',
+        optionsOcrIntervalHint: '0.01–86400 秒。开启画面识别后生效，间隔越短越耗时。',
         optionsNote: '本地文件用 SenseVoice 转写；链接优先提取平台字幕，缺失时本地 ASR 兜底。画面文字由 RapidOCR 识别。',
         sourceLocal: '本地文件',
         sourceUrl: '视频链接',
@@ -174,6 +175,8 @@ window.__ModuleLoader__.load({
         diarizeCount: '说话人 {n} 位',
         diarizationAutoHint: '自动说话人聚类可能把同一人拆成多个编号。如果人数已知，建议再次转写时填写「预计说话人数」，或使用下方 AI 校对按对话内容整理。',
         diarizeSpeakers: '预计说话人数',
+        illustratedOption: '图文稿 · 保留关键画面',
+        illustratedHint: '本机最多保存 8 张截图。链接需下载视频，完成后可选择模型分析。',
         fastPair: '双人访谈 · 快速',
         fastPairHint: '仅适合两人轮流发言。短回应、抢话可能错分。语音片段不足时自动改用标准模式。',
         fastFallback: '已回退至标准模式',
@@ -257,6 +260,7 @@ window.__ModuleLoader__.load({
         resultNew: '再转一个',
         resultCopySpeech: '复制语音文稿',
         resultCopyDialogue: '复制对话记录',
+        aiFoldHint: '选择模型与校对要求 · 消耗 Token',
         aiTitle: 'AI 校对',
         aiOptionTitle: '完成后自动 AI 校对（消耗 token）',
         aiOptionDesc: '转写完成后自动把文字稿（含时间戳、术语表和说话人编号）发给所选模型（默认跟随 DSH 当前配置），修正错词、专名，并结合上下文复核说话人：可纠正编号错配、合并被拆分的同一人，证据明确时也会新增匿名编号来拆分被合并的说话人。仅发送文字，不发送音视频；可在结果页检查、还原。',
@@ -485,6 +489,7 @@ window.__ModuleLoader__.load({
         batchSkipped: "Tasks not submitted",
         batchConfirm: "Enable AI proofreading for {n} tasks? Transcripts will be sent to the selected model and charges may apply.",
         batchFull: "All {max} slots are busy. Queue links or files now to start automatically when a slot opens.",
+        uploadHeading: 'Drop video or audio here',
         uploadCta: 'Choose one or more files',
         uploadDrop: 'or drop multiple files to queue them in order',
         uploadFormats: 'MP4, MOV, MKV, WebM, AVI, MP3, WAV and more · up to {size}',
@@ -546,6 +551,8 @@ window.__ModuleLoader__.load({
         diarizeCount: '{n} speakers',
         diarizationAutoHint: 'Automatic clustering can split one person into several numbers. If you know the count, set “Expected speakers” on the next transcription, or use AI proofreading below to tidy speaker labels from dialogue context.',
         diarizeSpeakers: 'Expected speakers',
+        illustratedOption: 'Illustrated transcript',
+        illustratedHint: 'Keep up to 8 frames locally for optional analysis. Links require a video download.',
         fastPair: 'Two speakers · Fast',
         fastPairHint: 'For two speakers taking turns. Short replies and interruptions can be misassigned. Falls back to standard mode when speech is insufficient.',
         fastFallback: 'Standard mode used',
@@ -629,6 +636,7 @@ window.__ModuleLoader__.load({
         resultNew: 'New transcription',
         resultCopySpeech: 'Copy speech transcript',
         resultCopyDialogue: 'Copy dialogue transcript',
+        aiFoldHint: 'Model and instructions · Uses tokens',
         aiTitle: 'AI proofread',
         aiOptionTitle: 'AI proofread after transcription (uses tokens)',
         aiOptionDesc: 'After transcription, sends the transcript text (timestamps, glossary and speaker labels) to the selected model (DSH default unless chosen) to fix misheard words and names and review speakers using the conversation context: it can correct mislabeled cues, merge labels that split one speaker, and add an anonymous label when strong evidence shows several voices were merged. Text only; review or revert the result afterwards.',
@@ -1342,6 +1350,94 @@ window.__ModuleLoader__.load({
 .vt-illustrated figcaption,.vt-illustrated p { margin:6px 0; color:var(--dsw-alias-label-secondary); }
 .vt-illustrated article { border-top:1px solid var(--dsw-alias-border-l1); margin-top:10px; padding-top:10px; }
 .vt-illustrated select { max-width:100%; }
+
+/* Panel rhythm uses DSH theme tokens throughout. */
+.vt-root {
+  font-variant-numeric:tabular-nums;
+}
+.vt-root .panel-utils{display:inline-flex;align-items:center;gap:1px;flex:none;padding:2px;border-radius:10px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 3.5%,var(--dsw-alias-bg-base))}
+.vt-root .panel-utils>button{background:transparent!important;border-radius:8px!important}
+.vt-root .panel-utils>button:hover{color:var(--dsw-alias-label-primary)!important;background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,var(--dsw-alias-bg-base))!important}
+.vt-root .panel-health{width:min(448px,92vw)!important;max-height:85dvh;overflow:auto;line-height:1.55;overflow-wrap:anywhere;font-size:13px}
+.vt-root .panel-health::backdrop{background:color-mix(in srgb,var(--dsw-alias-label-primary) 20%,transparent)}
+.vt-root .panel-health>div:first-child{padding-bottom:10px}
+.vt-root .panel-health>div[aria-live] p:first-child{background:color-mix(in srgb,var(--dsw-alias-label-primary) 3.5%,var(--dsw-alias-bg-base));padding:9px 12px;border-radius:8px}
+.vt-root .panel-health details{padding-block:8px}
+.vt-root .panel-health button:not(:disabled):hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,var(--dsw-alias-bg-base))!important}
+.vt-root .panel-health input{max-width:100%;min-width:0}
+.vt-root :where(h1,h2,h3){text-wrap:balance;overflow-wrap:anywhere}
+.vt-root :where(button,input,textarea,select,a,summary):focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
+.vt-root :where(input[type=text],input[type=password],input[type=search],textarea,select):enabled:hover{border-color:var(--dsw-alias-border-l2)}
+.vt-root :where(input,textarea,select){accent-color:var(--dsw-alias-label-primary)}
+.vt-root summary::marker{color:var(--dsw-alias-label-secondary);font-size:.85em}
+@media (prefers-reduced-motion:no-preference){
+  .vt-root :where(button,a,input,textarea,select,summary){transition:background-color .14s,border-color .14s,box-shadow .14s,color .14s}
+}
+.vt-root .vt-main{container:video-main / inline-size;gap:14px}
+.vt-root .vt-layout:not(.no-history){gap:18px}
+.vt-root .vt-header-side{gap:10px}
+.vt-root .vt-card{border:1px solid var(--dsw-alias-border-l1);border-radius:14px}
+.vt-root :is(.vt-source-panel,.vt-options-panel,.vt-result-head){padding:clamp(14px,2.3cqi,22px)}
+.vt-root .vt-source-switch{background:color-mix(in srgb,var(--dsw-alias-label-primary) 3.5%,var(--dsw-alias-bg-base));padding:3px;gap:2px}
+.vt-root .vt-source-tab{border:1px solid transparent;padding:6px 16px}
+.vt-root .vt-source-tab[aria-selected=true],.vt-root .vt-source-tab.is-active{border-color:var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);box-shadow:0 1px 2px color-mix(in srgb,var(--dsw-alias-label-primary) 3.5%,var(--dsw-alias-bg-base))}
+.vt-root .vt-dropzone{background:color-mix(in srgb,var(--dsw-alias-label-primary) 3.5%,var(--dsw-alias-bg-base));border:1px dashed var(--dsw-alias-border-l2);gap:14px;border-radius:12px;min-height:118px;align-items:center}
+.vt-root .vt-dropzone:not(.is-busy):hover,.vt-root .vt-dropzone.is-drag{border-color:var(--dsw-alias-label-secondary);background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,var(--dsw-alias-bg-base))}
+.vt-root .vt-drop-icon{width:44px;height:44px;border-radius:12px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base)}
+.vt-root .vt-url-row{align-items:flex-end;gap:10px}
+.vt-root .vt-url-input{line-height:1.65;min-height:68px;resize:vertical}
+.vt-root .vt-options .vt-toggle-list{gap:0}
+.vt-root .vt-options .vt-switch-field{padding:14px 0;row-gap:4px}
+.vt-root .vt-field-label{font-size:13px;font-weight:550}
+.vt-root .vt-options .vt-switch-field .vt-switch-desc{font-size:12.5px;line-height:1.65;color:var(--dsw-alias-label-secondary)}
+.vt-root .vt-options .vt-subfield{margin:0 0 12px;min-width:0}
+.vt-root .vt-options .vt-subfield + small{display:block;padding:0 0 12px;color:var(--dsw-alias-label-secondary)}
+.vt-root .vt-history{border-radius:14px;border:1px solid var(--dsw-alias-border-l1);padding:6px;box-shadow:none;background:var(--dsw-alias-bg-base)}
+.vt-root .vt-history-head{padding:8px 8px 12px;gap:6px}
+.vt-root .vt-history-list{padding:0;gap:3px}
+.vt-root .vt-history-main{padding:12px 6px;gap:9px;align-items:flex-start}
+.vt-root .vt-history-icon{width:28px;height:28px;border-radius:8px}
+.vt-root .vt-history-name{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:13px;line-height:1.55;font-weight:550}
+.vt-root .vt-history-copy{gap:4px}
+.vt-root .vt-history-item{border:1px solid transparent;border-radius:10px}
+.vt-root .vt-history-item.is-active{background:color-mix(in srgb,var(--dsw-alias-label-primary) 3.5%,var(--dsw-alias-bg-base));border-color:var(--dsw-alias-border-l1)}
+.vt-root #vt-result-title{font-weight:600;font-size:18px;line-height:1.5;overflow-wrap:anywhere}
+.vt-root .vt-result-actions{row-gap:8px}
+.vt-root .vt-result-actions .vt-btn{font-size:12.5px;padding-inline:10px}
+.vt-root .vt-study{padding:12px 16px}
+.vt-root .vt-study[open]>summary{margin-bottom:12px}
+.vt-root .vt-study button{margin:0 5px 6px 0}
+.vt-root .vt-study input[type=search]{width:100%;box-sizing:border-box;min-height:36px;margin-bottom:10px;cursor:text!important}
+.vt-root .vt-study pre:empty{display:none}
+.vt-root .vt-paragraph-text{line-height:1.95;overflow-wrap:anywhere;font-size:14px}
+.vt-root .vt-paragraph.has-speaker{padding-block:10px}
+.vt-root .vt-paragraph.has-speaker+.vt-paragraph{border-top:1px solid var(--dsw-alias-border-l1)}
+.vt-root .vt-paragraph-speaker{font-weight:550}
+@container video-main (min-width:630px){
+ .vt-root .vt-source-panel{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;column-gap:12px}
+ .vt-root .vt-source-panel>:not(.vt-intro):not(.vt-source-switch){grid-column:1/-1}
+ .vt-root .vt-source-switch{margin-top:0}
+}
+@container video-main (max-width:535px){
+ .vt-root .vt-source-switch{display:flex;width:100%}
+ .vt-root .vt-source-tab{flex:1;justify-content:center;padding-inline:5px}
+ .vt-root .vt-field-grid{grid-template-columns:1fr}
+ .vt-root .vt-dropzone{padding:14px;flex-wrap:wrap}
+ .vt-root .vt-drop-cta{width:100%;justify-content:center}
+ .vt-root .vt-result-actions .vt-spacer{flex-basis:100%;height:0}
+}
+.vt-root .vt-url-icon{align-self:flex-start;margin-top:8px}
+.vt-root .vt-ai-fold{padding:12px 16px;min-width:0}
+.vt-root .vt-ai-fold summary span{font-weight:400;font-size:12px;margin-left:12px;overflow-wrap:anywhere}
+.vt-root .vt-ai-fold .vt-ai-card{border:0;padding:0;background:none;margin:12px 0 0}
+.vt-root .vt-ai-fold .vt-ai-head{display:none}
+.vt-root .vt-ai-fold .vt-ai-description{font-size:12.5px}
+.vt-root .vt-study summary,.vt-root .vt-ai-fold summary{color:var(--dsw-alias-label-primary)}
+.vt-root .vt-ai-fold summary span{color:var(--dsw-alias-label-secondary)}
+@container video-main (max-width:460px){
+ .vt-root .vt-ai-fold summary span{display:block;margin:4px 0 0 14px}
+ .vt-root .vt-paragraph.has-speaker{grid-template-columns:minmax(0,1fr);gap:6px}
+}
 `
 
     function iconBase(size, children, className, strokeWidth) {
@@ -2866,8 +2962,8 @@ window.__ModuleLoader__.load({
         },
         h('span', { className: 'vt-drop-icon' }, h(UploadIcon, { size: 27 })),
         h('span', { className: 'vt-drop-copy' },
-          h('span', { className: 'vt-drop-title' }, dragging && canUpload ? t('uploadDropActive') : t('uploadCta')),
-          h('span', { className: 'vt-drop-sub' }, dragging && canUpload ? t('uploadDropActive') : t('uploadDrop')),
+          h('span', { className: 'vt-drop-title' }, dragging && canUpload ? t('uploadDropActive') : t('uploadHeading')),
+          h('span', { className: 'vt-drop-sub' }, t('uploadDrop')),
           h('span', { className: 'vt-drop-sub' }, fmt(t, 'uploadFormats', { size: maxLabel }))),
         h('span', { className: 'vt-drop-cta', 'aria-hidden': true }, h(PlusIcon, { size: 14 }), t('uploadCta'))))
 
@@ -2938,12 +3034,13 @@ window.__ModuleLoader__.load({
                 }),
                 h('p', { id: 'vt-interval-hint', className: 'vt-field-help' }, t('optionsOcrIntervalHint')))),
             h('div', { className: 'vt-toggle-list' },
-              h('label', { className: 'vt-switch-field' },
-                h('span', { className: 'vt-field-label' }, '图文稿 · 保留关键画面'),
-                h('span', { className: 'vt-switch-row' },
-                  h('input', { type:'checkbox', checked:Boolean(prefs.illustrated), disabled:!canConfigure,
-                    onChange:e=>onPrefChange({ illustrated:e.target.checked }) }),
-                  h('span', { className: 'vt-switch-desc' }, '本机保存最多 8 张截图。链接需下载视频，完成后可选模型分析。'))),
+              h('div', { className: 'vt-switch-field' },
+                h('span', { className: 'vt-field-label' }, t('illustratedOption')),
+                h('div', { className: 'vt-switch-row' },
+                  h('button', { type:'button', role:'switch', className:'vt-switch'+(prefs.illustrated?' is-on':''),
+                    'aria-label':t('illustratedOption'), 'aria-checked':Boolean(prefs.illustrated), disabled:!canConfigure,
+                    onClick:()=>onPrefChange({ illustrated:!prefs.illustrated }) },h('span',{className:'vt-switch-thumb'})),
+                  h('span', { className: 'vt-switch-desc' }, t('illustratedHint')))),
               h('div', { className: 'vt-switch-field' },
                 h('span', { className: 'vt-field-label' }, isUrl ? t('urlOcrTitle') : t('optionsOcr')),
                 h('div', { className: 'vt-switch-row' },
@@ -3325,18 +3422,6 @@ window.__ModuleLoader__.load({
             h('button', { type: 'button', className: 'vt-btn is-sm', onClick: () => onAiCorrect(aiInstructions) },
               h(DocIcon, { size: 14 }), aiFailure ? t('aiRetry') : t('aiButton')))) : null)
       return h(React.Fragment, null,
-        job.options?.illustrated ? h(IllustratedReport, { key:job.id, job, catalog:aiModelCatalog }) : null,
-        h('details',{style:{padding:10}},h('summary',null,(job.cached?'复用已完成结果 · ':job.resumed?'已续跑 '+job.resumed+' 段 · ':'')+'学习工具与双语字幕'),
-          linkOut('translate-excel',cues.length?'翻译字幕并整理生词':'翻译画面文字',()=>({name:cues.length?'字幕.srt':'画面文字.txt',text:cues.length?subtitleText(false):blocks.map(b=>b.text).join('\n')})),
-          linkOut('data-space','保存学习资料',()=>({name:'课程摘录.md',text:['# '+job.fileName,study.note||'',...cues.map(c=>c.text),...blocks.map(b=>b.text)].join('\n\n')})),
-          study.translations?.length===cues.length&&cues.length?linkOut('data-space','保存双语字幕',()=>({name:'双语字幕.srt',text:subtitleText(true)})):null,
-          h('div',{style:{marginTop:8}},h('input',{type:'search',placeholder:'查找字幕或画面文字',value:query,onChange:e=>find(e.target.value),style:linkStyle}),
-            query.trim()?h('div',{style:{maxHeight:180,overflow:'auto'}},...[...cues,...blocks].filter(x=>x.text?.toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>a.start-b.start).slice(0,60).map((c,i)=>h('div',{key:i},
-              h('button',{style:linkStyle,disabled:!media,title:'加载本地视频后可跳转',onClick:()=>{if(player.current)player.current.currentTime=c.start}},Math.floor(c.start/60)+':'+String(Math.floor(c.start%60)).padStart(2,'0')),
-              c.text,linkOut('translate-excel','只译此段',()=>({name:'片段.txt',text:c.text}))))):null),
-          ...['章节','课程笔记','提取重点','中英字幕'].map((label,i)=>h('button',{key:i,className:'vt-btn',disabled:study.busy||!cues.length,onClick:()=>generate(['chapters','notes','points','bilingual'][i])},label)),
-          h('pre',{style:{whiteSpace:'pre-wrap',maxHeight:320,overflow:'auto'}},study.note),
-          study.translations?.length===cues.length&&cues.length?h('button',{onClick:downloadDual},'下载双语 SRT'):null),
         h('section', { className: 'vt-card vt-result-head', 'aria-labelledby': 'vt-result-title' },
           h('span', { className: 'vt-result-done' }, h(CheckCircleIcon, { size: 15 }), t('resultDone')),
           h('h2', { id: 'vt-result-title' }, job.fileName),
@@ -3375,13 +3460,29 @@ window.__ModuleLoader__.load({
             onRetranscribe ? h('button', { type: 'button', className: 'vt-btn', onClick: onRetranscribe },
               h(RefreshIcon, { size: 14 }), t('resultRetranscribe')) : null,
             h('button', { type: 'button', className: 'vt-btn is-ghost', onClick: onNew }, h(PlusIcon, { size: 14 }), t('resultNew')))),
+        job.options?.illustrated ? h(IllustratedReport, { key:job.id, job, catalog:aiModelCatalog }) : null,
+        h('details',{className:'vt-card vt-study'},h('summary',null,(job.cached?'复用已完成结果 · ':job.resumed?'已续跑 '+job.resumed+' 段 · ':'')+'学习工具与双语字幕'),
+          linkOut('translate-excel',cues.length?'翻译字幕并整理生词':'翻译画面文字',()=>({name:cues.length?'字幕.srt':'画面文字.txt',text:cues.length?subtitleText(false):blocks.map(b=>b.text).join('\n')})),
+          linkOut('data-space','保存学习资料',()=>({name:'课程摘录.md',text:['# '+job.fileName,study.note||'',...cues.map(c=>c.text),...blocks.map(b=>b.text)].join('\n\n')})),
+          study.translations?.length===cues.length&&cues.length?linkOut('data-space','保存双语字幕',()=>({name:'双语字幕.srt',text:subtitleText(true)})):null,
+          h('div',{style:{marginTop:8}},h('input',{type:'search',placeholder:'查找字幕或画面文字',value:query,onChange:e=>find(e.target.value),style:linkStyle}),
+            query.trim()?h('div',{style:{maxHeight:180,overflow:'auto'}},...[...cues,...blocks].filter(x=>x.text?.toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>a.start-b.start).slice(0,60).map((c,i)=>h('div',{key:i},
+              h('button',{style:linkStyle,disabled:!media,title:'加载本地视频后可跳转',onClick:()=>{if(player.current)player.current.currentTime=c.start}},Math.floor(c.start/60)+':'+String(Math.floor(c.start%60)).padStart(2,'0')),
+              c.text,linkOut('translate-excel','只译此段',()=>({name:'片段.txt',text:c.text}))))):null),
+          ...['章节','课程笔记','提取重点','中英字幕'].map((label,i)=>h('button',{key:i,className:'vt-btn',disabled:study.busy||!cues.length,onClick:()=>generate(['chapters','notes','points','bilingual'][i])},label)),
+          h('pre',{style:{whiteSpace:'pre-wrap',maxHeight:320,overflow:'auto'}},study.note),
+          study.translations?.length===cues.length&&cues.length?h('button',{onClick:downloadDual},'下载双语 SRT'):null),
         warnings.length > 0 ? h('div', { className: 'vt-banner is-warn', role: 'status' },
           h('span', { className: 'vt-banner-icon' }, h(InfoIcon, { size: 15 })),
           h('div', { className: 'vt-banner-copy' },
             h('strong', { style: { fontWeight: 600 } }, `${t('resultWarnings')}${lang === 'zh' ? '：' : ': '}`),
             h('ul', { className: 'vt-warning-list' },
                warnings.map((warning, index) => h('li', { key: index }, localizedWarning(warning, t)))))) : null,
-        aiPanel,
+        !aiPanel || aiBusy || aiFailure ? aiPanel :
+          h('details',{className:'vt-card vt-ai-fold',key:job.id+String(aiApplied)},
+            h('summary',null,t('aiTitle'),h('span',null,aiApplied
+              ? fmt(t,'aiApplied',{model:ai.model||'',changed:Number(ai.changedCues)||0,speakers:Number(ai.changedSpeakers)||0})
+              : t('aiFoldHint'))),aiPanel),
         h('div', { className: 'vt-tabs', role: 'tablist', 'aria-label': t('pageTitle') },
           tabs.map((item, index) => h('button', {
             key: item.id, ref: element => { tabRefs.current[index] = element }, type: 'button', role: 'tab',
@@ -3594,7 +3695,7 @@ window.__ModuleLoader__.load({
       function palette(){
         if(dialog?.open){dialog.close();return}
         const node=(tag,text,css)=>{const el=document.createElement(tag);if(text)el.textContent=text;el.style.cssText=css||'';return el}
-        dialog=node('dialog','','margin:auto;width:min(440px,92vw);max-height:80vh;border:1px solid var(--dsw-alias-border-l1,#8885);border-radius:17px;padding:18px;background:var(--dsw-alias-bg-base,Canvas);color:var(--dsw-alias-label-primary,CanvasText);box-shadow:0 18px 64px #0003;font:14px/1.5 system-ui')
+        dialog=node('dialog','','margin:auto;width:min(500px,92vw);box-sizing:border-box;overflow:auto;max-height:80vh;border:1px solid var(--dsw-alias-border-l1,#8885);border-radius:17px;padding:18px;background:var(--dsw-alias-bg-base,Canvas);color:var(--dsw-alias-label-primary,CanvasText);box-shadow:0 18px 64px #0003;font:14px/1.5 system-ui')
         dialog.setAttribute('aria-label','插件工作台')
         const box=dialog
         const pending=node('div')
@@ -3612,33 +3713,70 @@ window.__ModuleLoader__.load({
         listeners.add(renderPending)
         renderPending()
         box.onclose=()=>{listeners.delete(renderPending);box.remove()}
-        const header=node('div','','display:flex;align-items:center;justify-content:space-between;margin-bottom:12px')
-        const close=node('button','关闭','cursor:pointer;color:inherit;background:transparent;border:0')
+        const header=node('div','','display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px')
+        const close=node('button','×','cursor:pointer;color:inherit;background:transparent;border:0;font-size:20px;line-height:1;border-radius:7px;width:28px;height:28px')
+        close.setAttribute('aria-label','关闭')
         close.onclick=()=>box.close()
-        header.append(node('strong','插件工作台','font-size:17px'),close)
-        const input=node('input','','box-sizing:border-box;width:100%;padding:10px;border:1px solid var(--dsw-alias-border-l1,#8886);border-radius:9px;background:transparent;color:inherit')
+        header.append(node('strong','插件工作台','font-size:17px;font-weight:600'),close)
+        const input=node('input','','box-sizing:border-box;width:100%;padding:10px 12px;border:1px solid var(--dsw-alias-border-l1,#8886);border-radius:9px;background:var(--dsw-alias-bg-layer-1,transparent);color:inherit;font:inherit')
         input.placeholder='搜索插件或操作'
-        const list=node('div','','margin-top:8px;max-height:52vh;overflow:auto')
+        input.setAttribute('aria-label',input.placeholder)
+        const list=node('div','','margin:12px -4px 0;max-height:52vh;overflow:auto;padding:2px 4px')
+        const icons={
+          'data-space':'M3 6h7l2 2h9v12H3z M3 11h18',
+          'video-to-text':'M4 4h16v16H4z M10 8l6 4-6 4z',
+          'code-atlas':'M8 6l-6 6 6 6 M16 6l6 6-6 6 M14 4l-4 16',
+          'project-memory':'M4 7l8-4 8 4-8 4z M4 12l8 4 8-4 M4 17l8 4 8-4',
+          'side-chat':'M4 4h16v13h-9l-6 4v-4H4z M8 9h8 M8 13h5',
+          'school-mail':'M3 5h18v14H3z M3 6l9 7 9-7',
+          'github-workbench':'M6 8v8 M6 16c0-6 12-2 12-8 M3.5 5.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0 M15.5 5.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0 M3.5 18.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0',
+          'translate-excel':'M3 6h12 M9 3v3 M6 9l6 7 M13 6Q11 14 3 17 M13 21l4-11 4 11 M15 17h4'
+        }
+        let current
+        function choose(button){
+          if(current){current.style.background='transparent';current.lastChild.style.opacity='0'}
+          current=button
+          if(button){button.style.background='var(--dsw-alias-bg-layer-2,#8882)';button.lastChild.style.opacity='.7'}
+        }
         function render(){
           list.replaceChildren()
           for(const [id,name] of Object.entries(linkNames)){
             const active=plugins.has(id)
             if(!(id+name+linkActions[id]).toLowerCase().includes(input.value.trim().toLowerCase()))continue
-            const b=node('button','','display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;width:100%;padding:10px;border:0;border-radius:9px;background:transparent;color:inherit;cursor:pointer;font:inherit')
-            b.append(node('span',name),node('span',active?linkActions[id]:'未启用','font-size:12px;opacity:.68'))
+            const b=node('button','','display:flex;align-items:center;text-align:left;gap:12px;width:100%;padding:9px 12px;border:0;border-radius:9px;background:transparent;color:inherit;cursor:pointer;font:inherit')
+            const template=document.createElement('template')
+            template.innerHTML='<svg></svg>'
+            const svg=template.content.firstChild
+            for(const [key,value] of Object.entries({width:18,height:18,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':1.6,'stroke-linejoin':'round','stroke-linecap':'round','aria-hidden':true}))svg.setAttribute(key,value)
+            const path=document.createElementNS(svg.namespaceURI,'path')
+            path.setAttribute('d',icons[id]);svg.append(path)
+            const copy=node('span','','flex:1;display:flex;gap:2px 12px;flex-wrap:wrap;align-items:center;justify-content:space-between')
+            copy.append(node('span',name,'font-weight:500'),node('span',active?linkActions[id]:'未启用','font-size:12px;color:var(--dsw-alias-label-secondary)'))
+            const arrow=node('span','↵','opacity:0')
+            arrow.setAttribute('aria-hidden','true')
+            b.append(svg,copy,arrow)
             b.disabled=!active
-            if(!active)b.style.opacity='.45'
-            b.onmouseenter=()=>b.style.background='var(--dsw-alias-bg-layer-2,#8882)'
-            b.onmouseleave=()=>b.style.background='transparent'
+            if(!active){b.style.opacity='.45';b.style.cursor='default'}
+            else b.onmouseenter=b.onfocus=()=>choose(b)
             b.onclick=()=>{box.close();try{navigate(id)}catch(e){window.alert(e.message)}}
             list.append(b)
           }
-          if(!list.childElementCount)list.append(node('p','没有匹配的操作'))
+          choose(list.querySelector('button:enabled'))
+          if(!list.childElementCount)list.append(node('p','没有匹配的操作','text-align:center;padding:18px;color:var(--dsw-alias-label-secondary)'))
         }
         input.oninput=render
-        input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)list.querySelector('button:enabled')?.click()}
+        input.onkeydown=e=>{
+          if(e.isComposing)return
+          if(e.key==='Enter'){e.preventDefault();current?.click();return}
+          if(!['ArrowUp','ArrowDown'].includes(e.key))return
+          const items=Array.from(list.querySelectorAll('button:enabled'))
+          if(!items.length)return
+          e.preventDefault()
+          choose(items[(items.indexOf(current)+(e.key==='ArrowUp'?-1:1)+items.length)%items.length])
+          current.scrollIntoView({block:'nearest'})
+        }
         render()
-        box.append(header,input,pending,list,node('small','⌘ / Ctrl + Shift + K　打开工作台　·　Esc 关闭','display:block;opacity:.68;margin-top:12px'))
+        box.append(header,input,pending,list,node('small','↑ ↓ 选择　↵ 打开　Esc 关闭','display:block;color:var(--dsw-alias-label-secondary);border-top:1px solid var(--dsw-alias-border-l1);margin-top:10px;padding-top:10px;font-size:12px'))
         const host=document.querySelector('[data-dsh-workbench]')
         if(!host){listeners.delete(renderPending);return}
         host.append(box);box.showModal();input.focus()
@@ -3778,10 +3916,10 @@ window.__ModuleLoader__.load({
       const btn={display:'inline-flex',alignItems:'center',justifyContent:'center',gap:6,padding:'6px 10px',border:'1px solid var(--dsw-alias-border-l1)',borderRadius:8,background:'var(--dsw-alias-bg-base)',color:'var(--dsw-alias-label-primary)',font:'inherit',fontSize:13,cursor:'pointer'}
       const muted={color:'var(--dsw-alias-label-secondary)',fontSize:12,lineHeight:1.65,overflowWrap:'anywhere'}
       return h(React.Fragment,null,
-            linkHub?h('button',{type:'button',title:'插件工作台','aria-label':'插件工作台',onClick:()=>linkHub.palette(),style:{...btn,padding:6,width:30,height:30,border:0,color:muted.color}},h('svg',{width:17,height:17,viewBox:'0 0 20 20',fill:'none',stroke:'currentColor',strokeWidth:1.5,'aria-hidden':true},...[2,11].flatMap(x=>[2,11].map(y=>h('rect',{key:x+'-'+y,x,y,width:6,height:6,rx:1.5}))))):null,
+            h('span',{className:'panel-utils'},linkHub?h('button',{type:'button',title:'插件工作台','aria-label':'插件工作台',onClick:()=>linkHub.palette(),style:{...btn,padding:6,width:30,height:30,border:0,color:muted.color}},h('svg',{width:17,height:17,viewBox:'0 0 20 20',fill:'none',stroke:'currentColor',strokeWidth:1.5,'aria-hidden':true},...[2,11].flatMap(x=>[2,11].map(y=>h('rect',{key:x+'-'+y,x,y,width:6,height:6,rx:1.5}))))):null,
         h('button',{type:'button',title,'aria-label':title,'aria-haspopup':'dialog',style:{...btn,width:30,height:30,padding:0,flex:'none',border:0,color:muted.color},onClick:()=>{dialog.current.showModal();void check()}},
-          h('svg',{width:17,height:17,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round','aria-hidden':true},h('circle',{cx:12,cy:12,r:9}),h('path',{d:'M12 11v5M12 7.5v.2'}))),
-        h('dialog',{ref:dialog,'aria-label':title,style:{background:'var(--dsw-alias-bg-base)',color:'var(--dsw-alias-label-primary)',margin:'auto',width:'min(390px,92vw)',maxHeight:'85vh',padding:22,borderRadius:16,border:'1px solid var(--dsw-alias-border-l1)',boxShadow:'0 12px 48px color-mix(in srgb,var(--dsw-alias-label-primary) 13%,transparent)',textAlign:'left',fontSize:14,lineHeight:1.6,overflow:'auto',whiteSpace:'normal'}},
+          h('svg',{width:17,height:17,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round','aria-hidden':true},h('circle',{cx:12,cy:12,r:9}),h('path',{d:'M12 11v5M12 7.5v.2'})))),
+        h('dialog',{ref:dialog,'aria-label':title,className:'panel-health',style:{background:'var(--dsw-alias-bg-base)',color:'var(--dsw-alias-label-primary)',margin:'auto',width:'min(390px,92vw)',maxHeight:'85vh',padding:22,borderRadius:16,border:'1px solid var(--dsw-alias-border-l1)',boxShadow:'0 12px 48px color-mix(in srgb,var(--dsw-alias-label-primary) 13%,transparent)',textAlign:'left',fontSize:14,lineHeight:1.6,overflow:'auto',whiteSpace:'normal'}},
           h('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between'}},h('strong',{style:{fontSize:17}},title),h('button',{type:'button',style:btn,onClick:()=>dialog.current.close()},tr('关闭','Close'))),
           h('div',{'aria-live':'polite',style:{margin:'12px 0'}},busy?tr('检查中…','Checking…'):report===false?tr('无法读取状态，请重启 DSH 后重试。','Restart DSH and try again.'):report?h(React.Fragment,null,
             h('p',{style:{...muted,marginBottom:14}},report.id+' '+report.version+' · '+report.system+' '+report.arch+' · Node '+report.node),
