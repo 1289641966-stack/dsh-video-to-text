@@ -45,6 +45,7 @@ function localizedError(error, t) {
   // output, duplicate cue index, text loss, ...). Keep that detail instead
   // of collapsing every case into a misleading generic toast.
   if (code === 'AI_OUTPUT_INVALID' && detail) return detail
+  if (code === 'AI_PROOFREAD_FAILED' && detail.startsWith('用量账本')) return '用量账本异常，校对已暂停。请等运行中的任务结束后重启 DSH，如仍失败请检查账本备份。'
   const mapped = t('error.' + code)
   if (mapped && mapped !== 'error.' + code) return mapped
   if (detail) return detail

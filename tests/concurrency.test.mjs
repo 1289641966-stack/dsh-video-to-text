@@ -172,11 +172,22 @@ test('worker bridge returns the final event and handles structured errors and ca
   await assert.rejects(runJsonLinesProcess(process.execPath, [], { signal:AbortSignal.abort() }), { code:'CANCELLED' })
 })
 
-test('model streams keep alignment prompt isolated and never send attachments',async()=>{
+test('model streams keep alignment prompt isolated and never send attachments',async t=>{
+ const {tmpdir}=await import('node:os')
+ const temporary=fs.mkdtempSync(path.join(tmpdir(),'dsh-video-meter-'))
+ const previous=process.env.DSH_HOME
+ t.after(()=>{
+   if(previous===undefined)delete process.env.DSH_HOME
+   else process.env.DSH_HOME=previous
+   fs.rmSync(temporary,{recursive:true,force:true})
+ })
+ process.env.DSH_HOME=temporary
  const {ask}=await import('../lib/model.js')
  let call
  const services={agentDefaultModel:{currentSelection:()=>({model:'m',provider:'p'})},llm:{async *stream(options){call=options;yield {type:'text-delta',text:'ok'}}}}
  assert.equal(await ask({get:key=>services[key]},'translate','sample'),'ok')
+ const meter=JSON.parse(fs.readFileSync(path.join(temporary,'video-to-text','resources.json'),'utf8'))
+ assert.equal(Object.values(meter.days)[0].calls,1)
  assert.deepEqual(call.messages,[{role:'user',content:[{type:'text',text:'sample'}]}])
 })
 test('resume files and content hashes stay out of public job payloads',async()=>{

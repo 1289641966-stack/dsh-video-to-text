@@ -1,3 +1,4 @@
+import {separateLong} from '../lib/long-diarization.js'
 import {lengthOf,readSamples} from '../lib/pcm.js'
 /**
  * Isolated local speaker diarization worker.
@@ -66,10 +67,13 @@ function main() {
 
   const totalSamples = lengthOf(config.pcmPath)
   if (totalSamples <= 0) throw new Error('The PCM input is empty')
-  const samples=readSamples(config.pcmPath,totalSamples,config.sampleMB)
+  const mb=Number(config.sampleMB)||256
   emit({ type: 'progress', percent: 15, phase: 'process' })
   const processStartedAt = performance.now()
-  const rawSegments = diarizer.process(samples)
+  const rawSegments = totalSamples*4<=mb*1048576
+    ? diarizer.process(readSamples(config.pcmPath,totalSamples,mb))
+    : separateLong(config.pcmPath,totalSamples,mb,samples=>diarizer.process(samples),
+        fraction=>emit({type:'progress',percent:15+fraction*83,phase:'process'}),config.numClusters)
   const processSeconds = (performance.now() - processStartedAt) / 1000
   const segments = (Array.isArray(rawSegments) ? rawSegments : [])
     .filter(segment => segment && Number.isFinite(Number(segment.start)) && Number.isFinite(Number(segment.end)))

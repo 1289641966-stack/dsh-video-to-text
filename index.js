@@ -1782,7 +1782,7 @@ export function apply(ctx, config = {}) {
     if(disposed||jobs.get(job.id)!==job||job.status!=='processing')throw new PluginError('CANCELLED','任务已取消',409)
     job.contentKey=hash.digest('hex')
     const matching=[...jobs.values()].filter(x=>x!==job&&x.contentKey===job.contentKey)
-    const prior=matching.find(x=>x.status==='completed'&&!x.aiCorrection?.applied&&x.aiCorrection?.status!=='processing')
+    const prior=matching.find(x=>(!job.options.diarize||x.diarization?.applied)&&x.status==='completed'&&!x.aiCorrection?.applied&&x.aiCorrection?.status!=='processing')
     if(prior&&!job.options.aiProofread&&!job.options.illustrated){
       const copy=structuredClone(prior)
       for(const field of ['media','segments','cues','paragraphs','text','stats','ocr','cleaning','warnings','language','diarization'])job[field]=copy[field]
